@@ -620,32 +620,59 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             return (0, 0);
         }
 
-        var engine = this.GetEngine();
-        var keep = new List<TopRaceOwedReward>();
-        var given = 0;
-        foreach (var reward in engine.TakeOwed(participant.Key))
+        return await player.RunPersistenceExclusiveAsync(async () =>
         {
-            try
+            var engine = this.GetEngine();
+            var owedList = engine.Owed(participant.Key);
+            var given = 0;
+            var left = 0;
+            for (var i = 0; i < owedList.Count; i++)
             {
-                if (await GuildsPlugIn.GiveGoodsAsync(player, reward.Reward).ConfigureAwait(false))
+                var reward = owedList[i];
+                var owed = new HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeOwedReward
                 {
-                    given++;
-                    player.Logger.LogInformation("Top races: {Player} got the prize {Reference}.", player, reward.Reference);
+                    Reference = reward.Reference,
+                    Code = reward.Reference,
+                    Zen = Math.Max(0, reward.Reward.Zen),
+                    Items = reward.Reward.Items
+                        .Where(item => item.Count > 0)
+                        .Select(item => new HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeItem
+                        {
+                            Group = item.Group,
+                            Number = item.Number,
+                            Level = item.Level,
+                            Count = item.Count,
+                        })
+                        .ToList(),
+                };
+                try
+                {
+                    var outcome = await HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeRewards.GiveGoodsOnceAsync(player, owed).ConfigureAwait(false);
+                    if (outcome == GiveOutcome.Given)
+                    {
+                        engine.CompleteOwed(participant.Key, reward.Reference);
+                        given++;
+                        player.Logger.LogInformation("Top races: {Player} got the prize {Reference}.", player, reward.Reference);
+                    }
+                    else if (outcome == GiveOutcome.Unknown)
+                    {
+                        left += owedList.Count - i;
+                        break;
+                    }
+                    else
+                    {
+                        left++;
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    keep.Add(reward);
+                    player.Logger.LogWarning(ex, "Top races: the prize {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
+                    left++;
                 }
             }
-            catch (Exception ex)
-            {
-                player.Logger.LogWarning(ex, "Top races: the prize {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
-                keep.Add(reward);
-            }
-        }
 
-        engine.ReturnOwed(participant.Key, keep);
-        return (given, keep.Count);
+            return (given, left);
+        }).ConfigureAwait(false);
     }
 
     private async ValueTask DeliverAndTellAsync(Player player)

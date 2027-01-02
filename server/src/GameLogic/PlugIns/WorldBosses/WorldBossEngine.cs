@@ -529,6 +529,45 @@ public sealed class WorldBossEngine
         }
     }
 
+    /// <summary>Marks a waiting reward's coins as granted.</summary>
+    /// <param name="characterId">The character id.</param>
+    /// <param name="reference">The reward reference.</param>
+    public void MarkCoinsGiven(string characterId, string reference)
+    {
+        lock (this.Store.Lock)
+        {
+            if (this.Store.Data.Owed.TryGetValue(characterId, out var owed))
+            {
+                var found = owed.FirstOrDefault(o => string.Equals(o.Reference, reference, StringComparison.Ordinal));
+                if (found is not null && !found.CoinsGiven)
+                {
+                    found.CoinsGiven = true;
+                    this.Store.Changed();
+                }
+            }
+        }
+    }
+
+    /// <summary>Removes a single waiting reward after delivery succeeded.</summary>
+    /// <param name="characterId">The character id.</param>
+    /// <param name="reference">The reward reference.</param>
+    public void CompleteOwed(string characterId, string reference)
+    {
+        lock (this.Store.Lock)
+        {
+            if (this.Store.Data.Owed.TryGetValue(characterId, out var owed)
+                && owed.RemoveAll(o => string.Equals(o.Reference, reference, StringComparison.Ordinal)) > 0)
+            {
+                if (owed.Count == 0)
+                {
+                    this.Store.Data.Owed.Remove(characterId);
+                }
+
+                this.Store.Changed();
+            }
+        }
+    }
+
     /// <summary>
     /// Takes the waiting rewards of a character to give them; what can't be given goes back with <see cref="ReturnOwed"/>.
     /// Two callers never get the same reward.
