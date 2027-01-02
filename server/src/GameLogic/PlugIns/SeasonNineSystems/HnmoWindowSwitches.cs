@@ -60,8 +60,8 @@ public static class HnmoWindowSwitches
         yield return ("guildLevels", GuildsPlugIn.Get(gameContext) is not null);
         yield return ("marriage", MarriagePlugIn.Get(gameContext) is not null);
         yield return ("partyOptions", PartyOptionsPlugIn.Get(gameContext) is not null);
-        yield return ("market", MarketPlugIn.Get(gameContext) is { } market && !market.IsClosingForCurrentRealm);
-        yield return ("escrow", EscrowContractsPlugIn.Get(gameContext) is { } escrow && !escrow.IsClosingForCurrentRealm);
+        yield return ("market", MarketPlugIn.Get(gameContext) is not null);
+        yield return ("escrow", EscrowContractsPlugIn.Get(gameContext) is not null);
         yield return ("jewelBank", JewelBankPlugIn.Get(gameContext) is not null);
         yield return ("leftovers", CombiningLeftoversPlugIn.Get(gameContext) is not null);
         yield return ("giftCodes", GiftCodesPlugIn.Get(gameContext) is not null);

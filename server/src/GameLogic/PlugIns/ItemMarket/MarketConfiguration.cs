@@ -102,4 +102,7 @@ public sealed class MarketConfiguration
     /// <summary>Gets or sets maximum audit entries retained in <c>save/hnmo-state.json</c>.</summary>
     [Range(10, 5000)]
     public int MaxAuditEntries { get; set; } = 500;
+
+    /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    public bool ClassicOptInMigrated { get; set; }
 }

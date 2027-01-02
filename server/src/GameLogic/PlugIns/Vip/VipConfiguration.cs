@@ -15,6 +15,9 @@ public sealed class VipConfiguration
     /// <summary>Gets or sets a value indicating whether VIP is allowed on Classic 0.97d (default <see langword="false"/>).</summary>
     public bool ClassicOptIn { get; set; } = false;
 
+    /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    public bool ClassicOptInMigrated { get; set; }
+
     /// <summary>Returns whether VIP is active for the given realm mode.</summary>
     /// <param name="isClassic"><see langword="true"/> when running Classic 0.97d.</param>
     /// <returns><see langword="true"/> when enabled and allowed for the realm.</returns>

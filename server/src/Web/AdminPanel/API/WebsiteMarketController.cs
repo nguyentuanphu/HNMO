@@ -53,6 +53,11 @@ public sealed class WebsiteMarketController(
             return this.Content("{\"v\":1,\"enabled\":false}", "application/json");
         }
 
+        if (MarketPlugIn.IsClosing || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !engine.Configuration.ClassicOptIn))
+        {
+            return this.Content("{\"v\":1,\"enabled\":false,\"isClosing\":true,\"listings\":[]}", "application/json");
+        }
+
         engine.ExpireDueListings(DateTime.UtcNow);
         return this.Content(MarketStateWriter.WritePublic(engine, DateTime.UtcNow), "application/json");
     }

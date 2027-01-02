@@ -184,4 +184,7 @@ public sealed class EscrowConfiguration
 
     /// <summary>Gets or sets monthly Trade Credit cash-out cap per account (0 = unlimited).</summary>
     public long TradeCreditCashOutMonthlyLimitUnits { get; set; } = 20_000;
+
+    /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    public bool ClassicOptInMigrated { get; set; }
 }

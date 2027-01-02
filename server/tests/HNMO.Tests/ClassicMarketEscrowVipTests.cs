@@ -101,4 +101,41 @@ public sealed class ClassicMarketEscrowVipTests
             ClassicRules.ActiveOverride = previous;
         }
     }
+
+    /// <summary>One-time Classic migration: used before stays on, never used stays off, host turning off later stays off on restart.</summary>
+    [Test]
+    public void ClassicOptInMigration_RunsOnce_AndNeverOverridesHostAfterwards()
+    {
+        var marketUsed = new MarketConfiguration();
+        var marketUnused = new MarketConfiguration();
+        var escrowUsed = new EscrowConfiguration { Enabled = true };
+        var vipUsed = new VipConfiguration { Enabled = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ClassicOptInMigration.ApplyOnce(marketUsed, isClassic: true, hasActiveUse: true), Is.True);
+            Assert.That(marketUsed.ClassicOptIn, Is.True);
+            Assert.That(marketUsed.ClassicOptInMigrated, Is.True);
+
+            Assert.That(ClassicOptInMigration.ApplyOnce(marketUnused, isClassic: true, hasActiveUse: false), Is.True);
+            Assert.That(marketUnused.ClassicOptIn, Is.False);
+            Assert.That(marketUnused.ClassicOptInMigrated, Is.True);
+
+            // Host switches off later: second startup MUST keep it off.
+            marketUsed.ClassicOptIn = false;
+            Assert.That(ClassicOptInMigration.ApplyOnce(marketUsed, isClassic: true, hasActiveUse: true), Is.False);
+            Assert.That(marketUsed.ClassicOptIn, Is.False);
+
+            // Non-Classic is untouched.
+            var marketOther = new MarketConfiguration();
+            Assert.That(ClassicOptInMigration.ApplyOnce(marketOther, isClassic: false, hasActiveUse: true), Is.False);
+            Assert.That(marketOther.ClassicOptInMigrated, Is.False);
+
+            Assert.That(ClassicOptInMigration.ApplyOnce(escrowUsed, isClassic: true, hasActiveUse: true), Is.True);
+            Assert.That(escrowUsed.ClassicOptIn, Is.True);
+
+            Assert.That(ClassicOptInMigration.ApplyOnce(vipUsed, isClassic: true, hasActiveUse: true), Is.True);
+            Assert.That(vipUsed.ClassicOptIn, Is.True);
+        });
+    }
 }
