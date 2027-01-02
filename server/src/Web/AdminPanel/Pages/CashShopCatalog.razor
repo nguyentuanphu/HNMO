@@ -396,6 +396,13 @@
                                 <InputShort class="form-control form-control-sm" id="scriptYearId" @bind-Value="configuration.ScriptYearId" />
                             </div>
                         </div>
+                        @if (configuration.ScriptSaleZone != 512 || configuration.ScriptYear != 2012 || configuration.ScriptYearId != 84)
+                        {
+                            <div class="alert alert-warning py-2 px-3 small mb-3" id="cashshop-script-version-warning" role="alert">
+                                @L($"Warning: server packages are built for script 512.2012.084, not {configuration.ScriptSaleZone}.{configuration.ScriptYear}.{configuration.ScriptYearId:D3}. Changing this without updating server packages may show items players cannot buy or hide items for sale.",
+                                   $"Cảnh báo: gói trên server được tạo cho bộ tệp 512.2012.084, không phải {configuration.ScriptSaleZone}.{configuration.ScriptYear}.{configuration.ScriptYearId:D3}. Đổi số này mà không cập nhật gói trên server có thể hiện vật phẩm không mua được hoặc ẩn vật phẩm đang bán.")
+                            </div>
+                        }
                         <strong class="d-block mb-1">@Resources.CashShopBannerVersion</strong>
                         <div class="event-fields">
                             <div>
