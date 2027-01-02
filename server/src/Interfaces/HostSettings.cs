@@ -37,6 +37,13 @@ public sealed class HostSettings
     public int DatabasePort { get; set; } = 55432;
 
     /// <summary>
+    /// Gets or sets the optional port offset applied to web, admin, connect, game, chat, and database ports
+    /// when running a second HNMO copy on the same computer (<c>0</c> keeps the default ports).
+    /// Overridden by the <c>HNMO_PORT_OFFSET</c> environment variable when set.
+    /// </summary>
+    public int PortOffset { get; set; }
+
+    /// <summary>
     /// Gets or sets the public domain or IP address players use to reach the web game.
     /// </summary>
     public string PublicAddress { get; set; } = "localhost";

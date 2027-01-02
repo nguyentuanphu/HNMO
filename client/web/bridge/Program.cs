@@ -364,6 +364,10 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 
     var folderOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+    if (folderOffset == 0 && hostSettings.PortOffset > 0)
+    {
+        folderOffset = hostSettings.PortOffset;
+    }
     var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
     if (folderOffset == 0 && launcherOptions.Enabled && !HasArg("--Launcher:WebPort") && !hasCliUrls && !hasEnvUrls)
     {
@@ -1947,7 +1951,8 @@ internal partial class Program
     internal static IReadOnlyList<RealmSource> BuildRealmSources(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt, GameLauncher? launcher = null)
     {
         var standalone = live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode;
-        var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
+        var baseConnectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
+        var connectPort = DeveloperFolderPortPlanner.ApplyOffset(baseConnectPort, launcherOptions.FolderPortOffset);
         var (s6, s9, arena, classic) = ControlEndpoints.SeasonsWhichShouldRun(launcherOptions, live, launcher, launcherOptions.SeasonNineDataAvailable);
         RealmSource Source(string season, bool enabled) => new(
             season,
@@ -1970,7 +1975,11 @@ internal partial class Program
     /// <returns>The Shared Host, or <c>null</c> when each Realm runs its own connect server.</returns>
     internal static RealmSource? BuildSharedHostSource(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt) =>
         live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode
-            ? new RealmSource(RealmEndpointCatalog.SharedHostKey, adminAt(0, live?.AdminPort), true, live?.ConnectServerPort ?? launcherOptions.ConnectServerPort)
+            ? new RealmSource(
+                RealmEndpointCatalog.SharedHostKey,
+                adminAt(0, live?.AdminPort),
+                true,
+                DeveloperFolderPortPlanner.ApplyOffset(live?.ConnectServerPort ?? launcherOptions.ConnectServerPort, launcherOptions.FolderPortOffset))
             : null;
 
     internal static string? ResolveArenaAdminUrl(
