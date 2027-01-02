@@ -22,6 +22,7 @@
 #include "UI/RmlBridge/RmlThemedView.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -1034,44 +1035,53 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
     CHECK(saveBody.find("\"jewelsToVault\":true") != std::string::npos);
     CHECK(saveBody.find("\"useSdPotion\":true") != std::string::npos);
 
-    // Echoed response with townTripForPotionsAndRepair=false clears all three town-trip flags and clamps ints.
+    // Echoed response with 0/false server values must NOT overwrite player's m_settings;
+    // it is recorded separately in ServerOfflevelPrefsState() with clamped ints.
     const auto cleared = makePrefsResponse(
         R"({"ok":true,"retreatBelowHpPercent":-5,"returnAfterDeath":false,"townTripForPotionsAndRepair":false,"autoStopMinutes":9999,"jewelsToVault":false,"useSdPotion":false})");
     REQUIRE(state.HandlePrefsPacket(cleared.data(), cleared.size()));
-    CHECK(s.retreatHpPercent == 0);
-    CHECK_FALSE(s.autoReturnAfterDeath);
+    CHECK(s.retreatHpPercent == 99);
+    CHECK(s.autoReturnAfterDeath);
     CHECK_FALSE(s.returnWhenOutOfPotions);
-    CHECK_FALSE(s.returnWhenBagFull);
+    CHECK(s.returnWhenBagFull);
     CHECK_FALSE(s.sellJunk);
-    CHECK(s.stopAfterMinutes == 1440);
-    CHECK_FALSE(s.autoDepositJewels);
-    CHECK_FALSE(s.useSdPotion);
+    CHECK(s.stopAfterMinutes == 2000);
+    CHECK(s.autoDepositJewels);
+    CHECK(s.useSdPotion);
 
-    // townTripForPotionsAndRepair=true when all three are false enables returnWhenOutOfPotions.
-    const auto enabled = makePrefsResponse(R"({"ok":true,"townTripForPotionsAndRepair":true})");
-    REQUIRE(state.HandlePrefsPacket(enabled.data(), enabled.size()));
-    CHECK(s.returnWhenOutOfPotions);
-    CHECK_FALSE(s.returnWhenBagFull);
-    CHECK_FALSE(s.sellJunk);
+    const auto& echoedCleared = state.ServerOfflevelPrefsState();
+    CHECK(echoedCleared.received);
+    CHECK(echoedCleared.retreatBelowHpPercent == 0);
+    CHECK_FALSE(echoedCleared.returnAfterDeath);
+    REQUIRE(echoedCleared.townTripForPotionsAndRepair.has_value());
+    CHECK_FALSE(*echoedCleared.townTripForPotionsAndRepair);
+    CHECK(echoedCleared.autoStopMinutes == 1440);
+    CHECK_FALSE(echoedCleared.jewelsToVault);
+    CHECK_FALSE(echoedCleared.useSdPotion);
 
-    // townTripForPotionsAndRepair=true preserves an already-enabled combination without forcing returnWhenOutOfPotions.
+    // townTripForPotionsAndRepair=true is recorded in ServerOfflevelPrefsState() without mutating m_settings.
     s.returnWhenOutOfPotions = false;
     s.returnWhenBagFull = false;
-    s.sellJunk = true;
+    s.sellJunk = false;
+    const auto enabled = makePrefsResponse(R"({"ok":true,"townTripForPotionsAndRepair":true})");
     REQUIRE(state.HandlePrefsPacket(enabled.data(), enabled.size()));
     CHECK_FALSE(s.returnWhenOutOfPotions);
     CHECK_FALSE(s.returnWhenBagFull);
-    CHECK(s.sellJunk);
+    CHECK_FALSE(s.sellJunk);
+    REQUIRE(state.ServerOfflevelPrefsState().townTripForPotionsAndRepair.has_value());
+    CHECK(*state.ServerOfflevelPrefsState().townTripForPotionsAndRepair);
 
-    // Omitted townTripForPotionsAndRepair preserves existing host values.
+    // Omitted townTripForPotionsAndRepair sets std::nullopt in ServerOfflevelPrefsState()
+    // and preserves player's m_settings.
     const auto omitted = makePrefsResponse(R"({"ok":true,"retreatBelowHpPercent":30,"autoStopMinutes":120})");
     REQUIRE(state.HandlePrefsPacket(omitted.data(), omitted.size()));
-    CHECK(s.retreatHpPercent == 30);
-    CHECK(s.stopAfterMinutes == 120);
-    CHECK_FALSE(s.returnWhenOutOfPotions);
-    CHECK_FALSE(s.returnWhenBagFull);
-    CHECK(s.sellJunk);
+    CHECK(s.retreatHpPercent == 99);
+    CHECK(s.stopAfterMinutes == 2000);
+    CHECK(state.ServerOfflevelPrefsState().retreatBelowHpPercent == 30);
+    CHECK(state.ServerOfflevelPrefsState().autoStopMinutes == 120);
+    CHECK_FALSE(state.ServerOfflevelPrefsState().townTripForPotionsAndRepair.has_value());
 
     state.ResetSettingsToDefaults();
     state.ResetPrefsForTesting();
+    CHECK_FALSE(state.ServerOfflevelPrefsState().received);
 }

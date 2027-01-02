@@ -147,30 +147,23 @@ namespace MUHelper
         next.autoMapProgression = boolOr("autoMapProgression", base.autoMapProgression);
         next.autoJoinEvents = boolOr("autoJoinEvents", base.autoJoinEvents);
 
+        ServerOfflevelPrefs serverOfflevel = m_serverOfflevelPrefs;
+        serverOfflevel.received = true;
         if (parsed.contains("retreatBelowHpPercent") && parsed["retreatBelowHpPercent"].is_number_integer())
-            m_settings.retreatHpPercent = std::clamp(parsed["retreatBelowHpPercent"].get<int>(), 0, 95);
+            serverOfflevel.retreatBelowHpPercent = std::clamp(parsed["retreatBelowHpPercent"].get<int>(), 0, 95);
         if (parsed.contains("returnAfterDeath") && parsed["returnAfterDeath"].is_boolean())
-            m_settings.autoReturnAfterDeath = parsed["returnAfterDeath"].get<bool>();
+            serverOfflevel.returnAfterDeath = parsed["returnAfterDeath"].get<bool>();
         if (parsed.contains("townTripForPotionsAndRepair") && parsed["townTripForPotionsAndRepair"].is_boolean())
-        {
-            const bool townTrip = parsed["townTripForPotionsAndRepair"].get<bool>();
-            if (!townTrip)
-            {
-                m_settings.returnWhenOutOfPotions = false;
-                m_settings.returnWhenBagFull = false;
-                m_settings.sellJunk = false;
-            }
-            else if (!m_settings.returnWhenOutOfPotions && !m_settings.returnWhenBagFull && !m_settings.sellJunk)
-            {
-                m_settings.returnWhenOutOfPotions = true;
-            }
-        }
+            serverOfflevel.townTripForPotionsAndRepair = parsed["townTripForPotionsAndRepair"].get<bool>();
+        else
+            serverOfflevel.townTripForPotionsAndRepair = std::nullopt;
         if (parsed.contains("autoStopMinutes") && parsed["autoStopMinutes"].is_number_integer())
-            m_settings.stopAfterMinutes = std::clamp(parsed["autoStopMinutes"].get<int>(), 0, 1440);
+            serverOfflevel.autoStopMinutes = std::clamp(parsed["autoStopMinutes"].get<int>(), 0, 1440);
         if (parsed.contains("jewelsToVault") && parsed["jewelsToVault"].is_boolean())
-            m_settings.autoDepositJewels = parsed["jewelsToVault"].get<bool>();
+            serverOfflevel.jewelsToVault = parsed["jewelsToVault"].get<bool>();
         if (parsed.contains("useSdPotion") && parsed["useSdPotion"].is_boolean())
-            m_settings.useSdPotion = parsed["useSdPotion"].get<bool>();
+            serverOfflevel.useSdPotion = parsed["useSdPotion"].get<bool>();
+        m_serverOfflevelPrefs = serverOfflevel;
 
         m_confirmedPrefs = next;
         m_prefs = next;
@@ -292,6 +285,7 @@ namespace MUHelper
     {
         m_prefs = HnmoAutoPlayPrefs{};
         m_confirmedPrefs = HnmoAutoPlayPrefs{};
+        m_serverOfflevelPrefs = ServerOfflevelPrefs{};
         m_prefsSaveErrorCode.clear();
     }
 

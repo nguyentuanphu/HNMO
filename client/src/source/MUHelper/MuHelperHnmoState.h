@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -102,6 +103,17 @@ namespace MUHelper
         bool allowAutoJoinEvents = false;
     };
 
+    struct ServerOfflevelPrefs
+    {
+        bool received = false;
+        int retreatBelowHpPercent = 0;
+        bool returnAfterDeath = false;
+        std::optional<bool> townTripForPotionsAndRepair;
+        int autoStopMinutes = 0;
+        bool jewelsToVault = false;
+        bool useSdPotion = false;
+    };
+
     struct HnmoSessionStats
     {
         uint64_t elapsedMs = 0;
@@ -136,6 +148,7 @@ namespace MUHelper
         bool ToggleAutoMapProgression(bool enabled);
         bool ToggleAutoJoinEvents(bool enabled);
         const HnmoAutoPlayPrefs& Prefs() const { return m_prefs; }
+        const ServerOfflevelPrefs& ServerOfflevelPrefsState() const { return m_serverOfflevelPrefs; }
         bool PrefsSaveFailed() const { return !m_prefsSaveErrorCode.empty(); }
         const std::string& PrefsSaveErrorCode() const { return m_prefsSaveErrorCode; }
         void ResetPrefsForTesting();
@@ -160,6 +173,7 @@ namespace MUHelper
         HnmoAutoPlaySettings m_settings;
         HnmoAutoPlayPrefs m_prefs;
         HnmoAutoPlayPrefs m_confirmedPrefs;
+        ServerOfflevelPrefs m_serverOfflevelPrefs;
         HnmoSessionStats m_stats;
         bool m_onTrip = false;
         std::string m_tripStepLabel;

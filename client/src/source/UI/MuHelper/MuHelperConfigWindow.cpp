@@ -700,6 +700,12 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
         SaveConfig();
         g_MuHelper.Start();
     }
+    else if (SocketClient != nullptr)
+    {
+        const auto savePkt = MUHelper::HnmoState().BuildPrefsSavePacket();
+        if (!savePkt.empty())
+            SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+    }
 
     if (SocketClient && SocketClient->ToGameServer() && Hero != nullptr)
     {
@@ -1088,8 +1094,6 @@ void CMuHelperConfigWindow::SaveConfig()
     c.iBuffCastInterval = std::max(0, parse(model.buffInterval));
 
     auto& hs = MUHelper::HnmoState().Settings();
-    const int prevStopAfterMinutes = hs.stopAfterMinutes;
-    const int prevRetreatHpPercent = hs.retreatHpPercent;
     hs.potionsToBuy = std::clamp(parse(model.hnmo.potionsToBuy), 0, 999);
     hs.stopAfterMinutes = std::clamp(parse(model.hnmo.stopAfterMinutes), 0, 10080);
     hs.manaThreshold = std::clamp(parse(model.hnmo.manaThreshold), 0, 100);
@@ -1099,11 +1103,10 @@ void CMuHelperConfigWindow::SaveConfig()
     hs.patrolIdleSeconds = std::clamp(parse(model.hnmo.patrolIdleSeconds), 0, 3600);
     {
         auto& hnmoState = MUHelper::HnmoState();
-        bool prefsDirty = (hs.stopAfterMinutes != prevStopAfterMinutes || hs.retreatHpPercent != prevRetreatHpPercent);
         const int stopAt = std::clamp(parse(model.hnmo.autoResetStopAt), 0, 999999);
         if (hnmoState.Prefs().allowAutoReset && stopAt != hnmoState.Prefs().autoResetStopAt)
         {
-            prefsDirty = hnmoState.SetAutoResetStopAt(stopAt) || prefsDirty;
+            hnmoState.SetAutoResetStopAt(stopAt);
         }
         const int sStr = std::clamp(parse(model.hnmo.statStrPct), 0, 100);
         const int sAgi = std::clamp(parse(model.hnmo.statAgiPct), 0, 100);
@@ -1122,10 +1125,10 @@ void CMuHelperConfigWindow::SaveConfig()
             else
             {
                 m_RmlView.GetModel().hnmo.prefsSaveError.clear();
-                prefsDirty = hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd) || prefsDirty;
+                hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd);
             }
         }
-        if (prefsDirty && SocketClient != nullptr)
+        if (SocketClient != nullptr)
         {
             const auto savePkt = hnmoState.BuildPrefsSavePacket();
             if (!savePkt.empty())
