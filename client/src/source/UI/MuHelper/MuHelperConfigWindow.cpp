@@ -1097,7 +1097,7 @@ void CMuHelperConfigWindow::SaveConfig()
         if (sStr != cur.strPercent || sAgi != cur.agiPercent || sVit != cur.vitPercent ||
             sEne != cur.enePercent || sCmd != cur.cmdPercent)
         {
-            if (sStr + sAgi + sVit + sEne + sCmd != 100)
+            if (cur.autoStatEnabled && sStr + sAgi + sVit + sEne + sCmd != 100)
             {
                 m_RmlView.GetModel().hnmo.prefsSaveError =
                     Tx("Stat shares must add up to 100%.", "Tổng 5 chỉ số cộng điểm phải bằng 100%.");
