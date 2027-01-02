@@ -41,6 +41,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
 
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
     private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(15));
+    private readonly ConcurrentDictionary<string, byte> _resetsInFlight = new(StringComparer.Ordinal);
 
     private int _running;
     private (ResetOptionsConfiguration Configuration, ResetEngine Engine)? _engine;
@@ -286,6 +287,23 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
                 }
             }
 
+            foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
+            {
+                if (player is OfflinePlayer or Bots.BotPlayer)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await this.TryDelegatedResetAsync(player).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Resets: the online auto reset of {Player} failed.", player);
+                }
+            }
+
             this.Save();
         }
         catch (Exception ex)
@@ -314,18 +332,44 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     }
 
     /// <summary>
-    /// Does a delegated reset of an offline leveling character when it's due: the level is reached, the limits allow it
-    /// and the costs are paid. The character stays where it hunts and keeps its build (if configured).
+    /// Does a delegated/auto reset of an offline leveling character or an online character with Auto Play running
+    /// when it's due: the level is reached, the limits allow it (including the player's own <c>AutoResetStopAt</c>),
+    /// and the costs are paid. The character stays where it hunts, keeps Auto Play running, and is saved once.
     /// </summary>
-    /// <param name="player">The offline player.</param>
+    /// <param name="player">The offline or online player.</param>
     /// <returns><c>true</c>, if it was reset.</returns>
-    public async ValueTask<bool> TryDelegatedResetAsync(OfflinePlayer player)
+    public async ValueTask<bool> TryDelegatedResetAsync(Player player)
     {
         if (SubjectOf(player) is not { } subject)
         {
             return false;
         }
 
+        var isOnline = player is not OfflinePlayer;
+        if (isOnline
+            && (!MuHelper.HumanLoopAutoPlayService.IsAutoPlayRunning(player)
+                || MuHelper.HumanLoopAutoPlayService.IsBlockedForAutoTravel(player)))
+        {
+            return false;
+        }
+
+        if (!this._resetsInFlight.TryAdd(subject.CharacterId, 1))
+        {
+            return false;
+        }
+
+        try
+        {
+            return await this.TryDelegatedResetCoreAsync(player, subject, isOnline).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._resetsInFlight.TryRemove(subject.CharacterId, out _);
+        }
+    }
+
+    private async ValueTask<bool> TryDelegatedResetCoreAsync(Player player, ResetSubject subject, bool isOnline)
+    {
         var engine = this.GetEngine();
         var charId = player.SelectedCharacter?.Id ?? Guid.Empty;
 
@@ -380,10 +424,21 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         }
 
         this.Change(player, subject, plan, engine.Configuration.Delegated.KeepBuild, now, ResetSource.Delegated);
-        player.Logger.LogInformation("Resets: delegated reset {Resets} of {Player} while offline leveling.", plan.ResetsAfter, player);
+        player.Logger.LogInformation(
+            isOnline ? "Resets: online auto reset {Resets} of {Player} while Auto Play is running." : "Resets: delegated reset {Resets} of {Player} while offline leveling.",
+            plan.ResetsAfter,
+            player);
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterLevelUpPlugIn>()?.CharacterLeveledUp(player);
         await SaveProgressAsync(player).ConfigureAwait(false);
         this.Save();
+        if (isOnline)
+        {
+            await player.ShowBlueMessageAsync(IsVietnamese(player)
+                ? $"Tự động reset thành công (lần {plan.ResetsAfter})."
+                : $"Auto reset complete (reset {plan.ResetsAfter}).").ConfigureAwait(false);
+            await this.SendStateAsync(player, false, "auto-reset", ResetResult.Ok).ConfigureAwait(false);
+        }
+
         return true;
     }
 
@@ -522,6 +577,25 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             return false;
         }
 
+        if (!this._resetsInFlight.TryAdd(subject.CharacterId, 1))
+        {
+            await Show(vietnamese ? "Đang thực hiện reset, vui lòng đợi." : "A reset is already in progress.").ConfigureAwait(false);
+            return false;
+        }
+
+        try
+        {
+            return await this.RunCoreAsync(player, subject, character, relife, vietnamese, Show).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._resetsInFlight.TryRemove(subject.CharacterId, out _);
+        }
+    }
+
+    private async ValueTask<bool> RunCoreAsync(Player player, ResetSubject subject, Character character, bool relife, bool vietnamese, Func<string, ValueTask> show)
+    {
+        var Show = show;
         var engine = this.GetEngine();
         var names = GiftCodesPlugIn.ItemNames(player.GameContext.Configuration);
         var now = DateTime.UtcNow;
