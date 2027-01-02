@@ -298,92 +298,90 @@ interface MenuModel extends RmlModel {
 interface MenuEntry { config: MenuConfig; resolve: (index: number | null) => void }
 
 const CHAOS_MIX_FIT_CSS = `
-#panel[data-kind="chaos-mix"] {
-  box-sizing: border-box !important;
-  height: auto !important;
-  min-height: 240px !important;
-  width: min(300px, calc(100% - 16px)) !important;
-  max-width: calc(100% - 16px) !important;
-  margin-left: 0 !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  border: 1px solid rgba(196, 174, 126, 0.85) !important;
-  background-color: #161412 !important;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7), 0 8px 24px rgba(0, 0, 0, 0.65) !important;
-}
-#panel[data-kind="chaos-mix"] .window-shell-content {
-  position: relative !important;
-  top: auto !important;
-  bottom: auto !important;
-  left: auto !important;
-  right: auto !important;
-  margin: 28px 12px 14px 12px !important;
-  padding: 0 !important;
-  width: auto !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-}
-#panel[data-kind="chaos-mix"] .gmd-button-row {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  gap: 10px !important;
-  width: 100% !important;
-  overflow: visible !important;
-}
-#panel[data-kind="chaos-mix"] .gmd-button-cell {
-  position: static !important;
-  top: auto !important;
-  bottom: auto !important;
-  left: auto !important;
-  right: auto !important;
-  width: 100% !important;
-  margin: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-}
-#panel[data-kind="chaos-mix"] .gmd-button-cell .gmd-line {
-  white-space: normal !important;
-  overflow-wrap: break-word !important;
-  line-height: 1.3 !important;
-  font-size: 10.5px !important;
-  margin: 0 0 3px 0 !important;
-  padding: 0 4px !important;
-  box-sizing: border-box !important;
-  width: 100% !important;
-  text-align: center !important;
-}
-#panel[data-kind="chaos-mix"] .gmd-line .native-fit {
-  margin: 0 !important;
-  white-space: normal !important;
-}
-#panel[data-kind="chaos-mix"] .gmd-btn {
-  position: relative !important;
-  width: auto !important;
-  min-width: 132px !important;
-  max-width: 100% !important;
-  height: auto !important;
-  min-height: 28px !important;
-  line-height: 1.25 !important;
-  padding: 5px 12px !important;
-  margin: 2px 0 0 0 !important;
-  box-sizing: border-box !important;
-  background: linear-gradient(180deg, #3c3a36 0%, #1d1b18 100%) !important;
-  border: 1px solid #9a8d73 !important;
-  border-radius: 3px !important;
-}
-#panel[data-kind="chaos-mix"] .gmd-btn.compact {
-  min-width: 72px !important;
-}
-#panel[data-kind="chaos-mix"] .gmd-btn-label {
-  white-space: normal !important;
-  overflow-wrap: break-word !important;
-  text-align: center !important;
-  line-height: 1.25 !important;
-  font-size: 11px !important;
-  padding: 0 !important;
+@media (max-width: 600px) {
+  #panel[data-kind="chaos-mix"] {
+    box-sizing: border-box !important;
+    height: auto !important;
+    min-height: 280px !important;
+    width: min(300px, calc(100% - 16px)) !important;
+    max-width: calc(100% - 16px) !important;
+    margin-left: 0 !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+  }
+  #panel[data-kind="chaos-mix"] .window-shell-content {
+    position: relative !important;
+    top: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    right: auto !important;
+    margin: 28px 14px 18px 14px !important;
+    padding: 0 !important;
+    width: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+  }
+  #panel[data-kind="chaos-mix"] .gmd-button-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+  #panel[data-kind="chaos-mix"] .gmd-button-cell {
+    position: static !important;
+    top: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    right: auto !important;
+    width: 100% !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+  }
+  #panel[data-kind="chaos-mix"] .gmd-button-cell .gmd-line {
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    line-height: 1.3 !important;
+    font-size: 10.5px !important;
+    margin: 0 0 3px 0 !important;
+    padding: 0 4px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    text-align: center !important;
+  }
+  #panel[data-kind="chaos-mix"] .gmd-line .native-fit {
+    margin: 0 !important;
+    white-space: normal !important;
+  }
+  #panel[data-kind="chaos-mix"] .gmd-btn {
+    position: relative !important;
+    width: auto !important;
+    min-width: 132px !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 29px !important;
+    line-height: 1.25 !important;
+    padding: 5px 14px !important;
+    margin: 2px 0 0 0 !important;
+    box-sizing: border-box !important;
+    background-size: 100% 100% !important;
+    background-repeat: no-repeat !important;
+  }
+  #panel[data-kind="chaos-mix"] .gmd-btn.compact {
+    min-width: 72px !important;
+  }
+  #panel[data-kind="chaos-mix"] .gmd-btn-label {
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    text-align: center !important;
+    line-height: 1.25 !important;
+    font-size: 11px !important;
+    padding: 0 !important;
+  }
 }
 `;
 
