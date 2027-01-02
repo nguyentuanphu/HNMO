@@ -1022,6 +1022,12 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
     s.autoDepositJewels = true;
     s.useSdPotion = true;
 
+    // Must not build a save packet before a C2 F5 85 reply has arrived for this character.
+    CHECK(state.BuildPrefsSavePacket().empty());
+
+    const auto initialReply = makePrefsResponse(R"({"ok":true})");
+    REQUIRE(state.HandlePrefsPacket(initialReply.data(), initialReply.size()));
+
     const auto save = state.BuildPrefsSavePacket();
     REQUIRE(save.size() > 5);
     CHECK(save[0] == 0xC2);
@@ -1084,4 +1090,5 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
     state.ResetSettingsToDefaults();
     state.ResetPrefsForTesting();
     CHECK_FALSE(state.ServerOfflevelPrefsState().received);
+    CHECK(state.BuildPrefsSavePacket().empty());
 }

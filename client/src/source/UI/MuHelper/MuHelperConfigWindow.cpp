@@ -183,7 +183,8 @@ namespace
         l.uapBossFocus = Tx("World Boss Sparkle Guide", "Dẫn đường Boss thế giới");
         l.uapTargetPriority = Tx("Target priority", "Ưu tiên mục tiêu");
         l.uapRareDrops = Tx("Prioritize Rare Drops", "Ưu tiên nhặt đồ hiếm");
-        l.uapDepositJewels = Tx("Auto-deposit Jewels (Shift+B)", "Tự gửi Ngọc (Shift+B)");
+        l.uapDepositJewels = Tx("Auto-deposit Jewels (Shift+B; /offlevel: safe zone only)",
+                                "Tự gửi Ngọc (Shift+B; /offlevel: chỉ ở khu an toàn)");
         l.uapPatrol = Tx("Multi-spot patrol", "Tuần tra nhiều điểm");
         l.uapPatrolIdle = Tx("Switch spot idle (s)", "Đổi điểm sau (giây)");
         l.uapAutoReset = Tx("Auto reset", "Tự reset");

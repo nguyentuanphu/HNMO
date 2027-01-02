@@ -185,6 +185,8 @@ namespace MUHelper
 
     std::vector<std::uint8_t> HnmoAutoPlayState::BuildPrefsSavePacket() const
     {
+        if (!m_serverOfflevelPrefs.received)
+            return {};
         return EncodeF5Packet(0x84, json{
             {"autoReset", m_prefs.autoReset},
             {"autoResetStopAt", m_prefs.autoResetStopAt},
