@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
 import { drawsGround, objectMatrix, restingBones, skyColor, loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
+import { mapNameEn } from './mapNames.js';
 import { objectFires, tickObjectFires, type ObjectFire } from './game/objectFires.js';
 import { ObjectGlows, objectGlows, glowBoneTypes } from './game/objectGlows.js';
 import { MarkerEffects, markerEmitters, FULL_BUDGET, REDUCED_BUDGET } from './game/markerEffects.js';
@@ -3418,7 +3419,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   const autoPlayExtras = new AutoPlayExtras(character.name, {
     active: () => autoPlay.active, start: () => autoPlay.requestStart(), stop: () => { autoPlay.requestStop(); autoPlay.stop(); },
-    hero: () => online.hero, mapNumber: () => state.mapNumber, mapWarpName: (map) => mapName(map).toLowerCase(),
+    hero: () => online.hero, mapNumber: () => state.mapNumber, mapWarpName: (map) => mapNameEn(map).toLowerCase(),
     say: (text) => online.say(text), walkTo: (cell) => online.walkTo(cell),
     npcs: () => [...online.characters.values()].filter((c) => c.kind === 'npc'), talkTo: (npc) => online.talkTo(npc),
     shopOpen: () => itemWindows.shop.isOpen && inventory.shop.size > 0, shopItems: () => inventory.shop,
