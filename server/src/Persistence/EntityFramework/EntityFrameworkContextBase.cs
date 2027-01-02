@@ -236,7 +236,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         var transaction = this._configurationEditTransaction ?? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var committed = false;
         var committing = false;
-        object? sender = null;
+        List<PendingChangeNotification>? pendingNotifications = null;
         SavedChangesEventArgs? args = null;
         if (this._changeListener is { })
         {
@@ -257,7 +257,15 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 committed = true;
                 (this.Context as EntityDataContext)?.CoinsSaved();
-                this.Context.ChangeTracker.AcceptAllChanges();
+                if (this._changeListener is not null)
+                {
+                    pendingNotifications = this.CaptureAndAcceptSavedChanges(args);
+                }
+                else
+                {
+                    this.Context.ChangeTracker.AcceptAllChanges();
+                }
+
                 if (!ownTransaction)
                 {
                     this._configurationEditTransaction = null;
@@ -300,9 +308,9 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                 }
             }
 
-            if (args is not null)
+            if (pendingNotifications is { Count: > 0 })
             {
-                await this.OnSavedChangesAsync(sender, args).ConfigureAwait(false);
+                await this.PublishChangeNotificationsAsync(pendingNotifications).ConfigureAwait(false);
             }
 
             return true;
@@ -314,7 +322,6 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
 
         void OnSavedChanges(object? s, SavedChangesEventArgs e)
         {
-            sender = s;
             args = e;
         }
     }
@@ -861,7 +868,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         // Otherwise, we can accept them.
         var acceptChanges = true;
 
-        object? sender = null;
+        List<PendingChangeNotification>? pendingNotifications = null;
         SavedChangesEventArgs? args = null;
         if (this._changeListener is { })
         {
@@ -880,6 +887,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                     await editTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     await editTransaction.DisposeAsync().ConfigureAwait(false);
                     this._configurationEditTransaction = null;
+                }
+
+                if (this._changeListener is not null)
+                {
+                    pendingNotifications = this.CaptureAndAcceptSavedChanges(args);
                 }
             }
             catch (Exception exception)
@@ -918,9 +930,9 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                 throw;
             }
 
-            if (args is not null)
+            if (pendingNotifications is { Count: > 0 })
             {
-                await this.OnSavedChangesAsync(sender, args).ConfigureAwait(false);
+                await this.PublishChangeNotificationsAsync(pendingNotifications).ConfigureAwait(false);
             }
         }
         finally
@@ -932,7 +944,6 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
 
         void OnSavedChanges(object? s, SavedChangesEventArgs e)
         {
-            sender = s;
             args = e;
         }
     }
@@ -1120,62 +1131,93 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         this.ForEachAggregate(member, action, stopAtSharedConfiguration, false, handledMembers);
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
-    private async ValueTask OnSavedChangesAsync(object? sender, SavedChangesEventArgs e)
+    private readonly record struct PendingChangeNotification(
+        Type ClrType,
+        Guid Id,
+        object Entity,
+        EntityState State,
+        object? Parent,
+        INavigationBase? ParentCollectionNavigation);
+
+    private List<PendingChangeNotification>? CaptureAndAcceptSavedChanges(SavedChangesEventArgs? e)
     {
+        List<PendingChangeNotification>? pending = null;
         try
         {
-            if (this._changeListener is null || this._notificationSuspensions > 0)
+            if (e is not null && this._changeListener is not null && this._notificationSuspensions <= 0 && e.EntitiesSavedCount > 0)
             {
-                // should never be the case
-                return;
-            }
+                var trackedEntries = this.Context.ChangeTracker.Entries().ToList();
+                var trackedEntriesById = this.GetTrackedEntriesById();
+                var merchantStoresById = trackedEntries
+                    .Where(entry => entry.Entity is MonsterDefinition { MerchantStore: not null })
+                    .Select(entry => ((MonsterDefinition)entry.Entity).MerchantStore!)
+                    .DistinctBy(store => store.GetId())
+                    .ToDictionary(store => store.GetId());
+                var merchantStoresByItemId = merchantStoresById.Values
+                    .SelectMany(store => store.Items.Select(item => (ItemId: item.GetId(), Store: store)))
+                    .GroupBy(pair => pair.ItemId)
+                    .ToDictionary(group => group.Key, group => group.First().Store);
 
-            if (e.EntitiesSavedCount == 0)
-            {
-                // why are we getting this event then anyway?
-                return;
-            }
-
-            var changedEntries = this.Context.ChangeTracker.Entries()
-                .Where(entity => entity.State != EntityState.Unchanged
-                                 && PublishesConfigurationChanges(entity.Metadata))
-                .ToList();
-            if (changedEntries.Count == 0)
-            {
-                return;
-            }
-
-            var trackedEntriesById = this.GetTrackedEntriesById();
-            foreach (var entry in changedEntries)
-            {
-                var (parent, parentCollectionNavigation) = this.GetParentInformation(entry, trackedEntriesById);
-
-                switch (entry.State)
+                var changedEntries = new List<(EntityEntry Entry, object? Parent, INavigationBase? ParentCollectionNavigation)>();
+                foreach (var entry in trackedEntries)
                 {
-                    case EntityState.Added:
-                        await this._changeListener.ConfigurationAddedAsync(entry.Metadata.ClrType, entry.Entity.GetId(), entry.Entity, parent, parentCollectionNavigation).ConfigureAwait(false);
-                        break;
-                    case EntityState.Deleted:
-                        await this._changeListener.ConfigurationRemovedAsync(entry.Metadata.ClrType, entry.Entity.GetId(), parent, parentCollectionNavigation).ConfigureAwait(false);
-                        break;
-                    case EntityState.Modified:
-                        await this._changeListener.ConfigurationChangedAsync(entry.Metadata.ClrType, entry.Entity.GetId(), entry.Entity, parent).ConfigureAwait(false);
-                        break;
-                    default:
-                        // no change publishing required.
-                        break;
+                    if (entry.State == EntityState.Unchanged)
+                    {
+                        continue;
+                    }
+
+                    var isPublished = PublishesConfigurationChanges(entry.Metadata);
+                    var isMerchantItem = false;
+                    object? parent = null;
+                    INavigationBase? parentCollectionNavigation = null;
+
+                    if (isPublished || entry.Entity is HNMO.DataModel.Entities.Item)
+                    {
+                        (parent, parentCollectionNavigation) = this.GetParentInformation(entry, trackedEntriesById);
+                        if (entry.Entity is HNMO.DataModel.Entities.Item)
+                        {
+                            if (parent is HNMO.DataModel.Entities.ItemStorage parentStore && merchantStoresById.ContainsKey(parentStore.GetId()))
+                            {
+                                isMerchantItem = true;
+                            }
+                            else if (parent is Guid parentId && merchantStoresById.TryGetValue(parentId, out var merchantStoreByFk))
+                            {
+                                parent = merchantStoreByFk;
+                                isMerchantItem = true;
+                            }
+                            else if (merchantStoresByItemId.TryGetValue(entry.Entity.GetId(), out var owningStore))
+                            {
+                                parent ??= owningStore;
+                                isMerchantItem = true;
+                            }
+                        }
+                    }
+
+                    if (isPublished || isMerchantItem)
+                    {
+                        changedEntries.Add((entry, parent, parentCollectionNavigation));
+                    }
                 }
 
-                if (parent is not null && parent is not GameConfiguration && parent is not Guid)
+                if (changedEntries.Count > 0)
                 {
-                    await this._changeListener.ConfigurationChangedAsync(parent.GetType(), parent.GetId(), parent, null).ConfigureAwait(false);
+                    pending = new List<PendingChangeNotification>(changedEntries.Count);
+                    foreach (var (entry, parent, parentCollectionNavigation) in changedEntries)
+                    {
+                        pending.Add(new PendingChangeNotification(
+                            entry.Metadata.ClrType,
+                            entry.Entity.GetId(),
+                            entry.Entity,
+                            entry.State,
+                            parent,
+                            parentCollectionNavigation));
+                    }
                 }
             }
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Unexpected error publishing changes.");
+            this._logger.LogError(ex, "Unexpected error capturing saved changes for notification.");
         }
         finally
         {
@@ -1187,6 +1229,47 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             {
                 this._logger.LogError(ex, "Unexpected error when accepting all saved changes.");
             }
+        }
+
+        return pending;
+    }
+
+    private async ValueTask PublishChangeNotificationsAsync(List<PendingChangeNotification> pending)
+    {
+        if (this._changeListener is null)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var item in pending)
+            {
+                switch (item.State)
+                {
+                    case EntityState.Added:
+                        await this._changeListener.ConfigurationAddedAsync(item.ClrType, item.Id, item.Entity, item.Parent, item.ParentCollectionNavigation).ConfigureAwait(false);
+                        break;
+                    case EntityState.Deleted:
+                        await this._changeListener.ConfigurationRemovedAsync(item.ClrType, item.Id, item.Parent, item.ParentCollectionNavigation).ConfigureAwait(false);
+                        break;
+                    case EntityState.Modified:
+                        await this._changeListener.ConfigurationChangedAsync(item.ClrType, item.Id, item.Entity, item.Parent).ConfigureAwait(false);
+                        break;
+                    default:
+                        // no change publishing required.
+                        break;
+                }
+
+                if (item.Parent is not null && item.Parent is not GameConfiguration && item.Parent is not Guid)
+                {
+                    await this._changeListener.ConfigurationChangedAsync(item.Parent.GetType(), item.Parent.GetId(), item.Parent, null).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Unexpected error publishing changes.");
         }
     }
 
