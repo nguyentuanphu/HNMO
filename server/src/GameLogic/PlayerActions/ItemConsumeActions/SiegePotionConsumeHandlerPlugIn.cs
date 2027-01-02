@@ -31,7 +31,8 @@ public class SiegePotionConsumeHandlerPlugIn : ApplyMagicEffectConsumeHandlerPlu
         if (item.Level == 0
             && player.GameContext.Configuration.MagicEffects.FirstOrDefault(e => e.Number == configuration.BlessEffectNumber) is { } blessEffectDefinition)
         {
-            return await this.ConsumeItemCoreAsync(player, item, targetItem, fruitUsage, blessEffectDefinition).ConfigureAwait(false);
+            // Its damage bonus applies only to castle gates and statues: the damage calculation looks for the effect.
+            return await this.ConsumeItemCoreAsync(player, item, targetItem, fruitUsage, blessEffectDefinition, needsPowerUps: false).ConfigureAwait(false);
         }
 
         if (item.Level == 1

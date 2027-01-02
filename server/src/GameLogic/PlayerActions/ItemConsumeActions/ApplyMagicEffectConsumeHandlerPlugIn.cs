@@ -36,12 +36,13 @@ public class ApplyMagicEffectConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     /// <param name="targetItem">The item which is the target of the consumption (e.g. upgrade target of a jewel).</param>
     /// <param name="fruitUsage">In case the item is a fruit, this parameter defines how the fruit should be used.</param>
     /// <param name="effectDefinition">The effect definition.</param>
+    /// <param name="needsPowerUps">Whether an effect without power-ups is a fault of the configuration. Some effects have none, because the game looks for the effect itself.</param>
     /// <returns>
     /// The success of the consumption.
     /// </returns>
-    protected async ValueTask<bool> ConsumeItemCoreAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage, MagicEffectDefinition effectDefinition)
+    protected async ValueTask<bool> ConsumeItemCoreAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage, MagicEffectDefinition effectDefinition, bool needsPowerUps = true)
     {
-        if (!effectDefinition.PowerUpDefinitions.Any()
+        if ((needsPowerUps && !effectDefinition.PowerUpDefinitions.Any())
             || effectDefinition.Duration?.ConstantValue.Value is not { } durationInSeconds)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemEffectNotFound)).ConfigureAwait(false);
@@ -69,7 +70,7 @@ public class ApplyMagicEffectConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             .Where(def => def.Boost is not null && def.TargetAttribute is not null)
             .Select(def => new MagicEffect.ElementWithTarget(player.Attributes!.CreateElement(def), def.TargetAttribute!))
             .ToArray();
-        if (boosts.Length == 0)
+        if (needsPowerUps && boosts.Length == 0)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemEffectNotFound)).ConfigureAwait(false);
             return false;

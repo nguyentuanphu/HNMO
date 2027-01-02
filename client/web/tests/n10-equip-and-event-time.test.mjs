@@ -56,5 +56,5 @@ test('N10: right-clicking a wearable item whose slot is occupied emits a clear m
   });
 
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /already occupied|đã có đồ/i);
+  assert.match(messages[0], /Take off the item you wear there first\.|Hãy cất món bạn đang mặc ở ô đó trước\./);
 });
