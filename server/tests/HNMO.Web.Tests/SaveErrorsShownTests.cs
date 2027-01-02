@@ -145,6 +145,70 @@ public class SaveErrorsShownTests
         Assert.That(errors.Count, Is.GreaterThanOrEqualTo(1));
     }
 
+    /// <summary>Dashboard keeps the Banned Words notice visible and sets an error when dismissing fails.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task Index_DismissBannedWordsNotice_Failure_KeepsNoticeAndSetsErrorAsync()
+    {
+        var inner = new InMemoryPersistenceContextProvider();
+        using (var plugCtx = inner.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(HNMO.GameLogic.PlugIns.BannedWords.BannedWordsPlugIn).GUID;
+            row.IsActive = true;
+            row.CustomConfiguration = "{}";
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var throwing = new Mock<IPersistenceContextProvider>();
+        throwing.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<HNMO.DataModel.Configuration.GameConfiguration?>()))
+            .Throws(new InvalidOperationException("Simulated read/write failure."));
+        throwing.Setup(p => p.CreateNewContext())
+            .Throws(new InvalidOperationException("Simulated read/write failure."));
+
+        var services = new ServiceCollection()
+            .AddSingleton<IPersistenceContextProvider>(throwing.Object)
+            .BuildServiceProvider();
+
+        var warnings = new List<string>();
+        var page = new HNMO.Web.AdminPanel.Pages.Index();
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        typeof(HNMO.Web.AdminPanel.Pages.Index).GetProperty("ServiceProvider", flags)!.SetValue(page, services);
+        typeof(HNMO.Web.AdminPanel.Pages.Index).GetProperty("Logger", flags)!.SetValue(page, new RecordingWarningLogger<HNMO.Web.AdminPanel.Pages.Index>(warnings));
+        typeof(HNMO.Web.AdminPanel.Pages.Index).GetField("_showBannedWordsMigrationNotice", flags)!.SetValue(page, true);
+
+        var method = typeof(HNMO.Web.AdminPanel.Pages.Index).GetMethod("DismissBannedWordsNoticeAsync", flags)!;
+        await ((Task)method.Invoke(page, null)!).ConfigureAwait(false);
+
+        var stillShown = (bool)typeof(HNMO.Web.AdminPanel.Pages.Index).GetField("_showBannedWordsMigrationNotice", flags)!.GetValue(page)!;
+        var error = (string?)typeof(HNMO.Web.AdminPanel.Pages.Index).GetField("_dashboardSaveError", flags)!.GetValue(page);
+
+        Assert.That(stillShown, Is.True);
+        Assert.That(error, Does.Contain("Could not save dismissing the Banned Words notice."));
+        Assert.That(warnings.Count, Is.GreaterThanOrEqualTo(1));
+    }
+
+    private sealed class RecordingWarningLogger<T>(List<string> warnings) : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                warnings.Add(formatter(state, exception));
+            }
+        }
+    }
+
     private sealed class RecordingLogger<T>(List<string> errors) : ILogger<T>
     {
         public IDisposable? BeginScope<TState>(TState state)
