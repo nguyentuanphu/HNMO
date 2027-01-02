@@ -135,7 +135,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     head.className = 'hnmo-escrow-head';
     const title = document.createElement('h3');
     title.className = 'hnmo-escrow-title';
-    title.textContent = t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)');
+    title.textContent = t('Safe Trades (Shift+C)', 'Giao dịch bảo đảm (Shift+C)');
 
     const controls = document.createElement('div');
     controls.className = 'account-actions';
@@ -151,7 +151,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     helpBtn.className = 'secondary';
     helpBtn.textContent = '?';
     helpBtn.setAttribute('aria-expanded', String(showHelp));
-    helpBtn.title = t('Help for account Escrow Contracts', 'Hướng dẫn mục Hợp đồng Ký gửi');
+    helpBtn.title = t('Help for account Safe Trades', 'Hướng dẫn mục Giao dịch bảo đảm');
     helpBtn.addEventListener('click', () => {
       showHelp = !showHelp;
       render();
@@ -164,7 +164,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
       const help = document.createElement('p');
       help.className = 'hnmo-escrow-help';
       help.textContent = t(
-        'View your active escrow contracts, reputation score, owed deliveries, and cancel open contracts offline.',
+        'View your active safe trades, reputation score, owed deliveries, and cancel open trades offline.',
         'Xem hợp đồng đang mở, điểm uy tín, quà chờ nhận và hủy hợp đồng ngay cả khi ngoại tuyến.',
       );
       wrap.append(help);
@@ -180,7 +180,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
 
     if (!lastData) {
       const loading = document.createElement('p');
-      loading.textContent = t('Loading escrow contracts…', 'Đang tải hợp đồng ký gửi…');
+      loading.textContent = t('Loading safe trades…', 'Đang tải giao dịch bảo đảm…');
       wrap.append(loading);
       container.append(wrap);
       return;
@@ -190,7 +190,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
       const p = document.createElement('p');
       p.textContent = lastData.error === 'network'
         ? t('Escrow service is currently unavailable.', 'Dịch vụ ký gửi hiện chưa sẵn sàng.')
-        : t('Escrow contracts are currently unavailable.', 'Hợp đồng ký gửi hiện chưa bật.');
+        : t('Safe trades are currently unavailable.', 'Giao dịch bảo đảm hiện chưa bật.');
       wrap.append(p);
       container.append(wrap);
       return;
@@ -206,7 +206,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     const contracts = lastData.contracts ?? [];
     if (!contracts.length) {
       const empty = document.createElement('p');
-      empty.textContent = t('No escrow contracts for this account yet.', 'Tài khoản này chưa có hợp đồng ký gửi nào.');
+      empty.textContent = t('No safe trades for this account yet.', 'Tài khoản này chưa có giao dịch bảo đảm nào.');
       wrap.append(empty);
     } else {
       for (const c of contracts) {
