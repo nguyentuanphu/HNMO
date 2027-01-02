@@ -114,7 +114,7 @@ public class OpenWindowSaveGuardTests
         };
         var companion = new HNMO.GameLogic.PlugIns.SeasonNineSystems.MuunCompanion(muunPlugIn);
         var sentPayloads = new System.Collections.Generic.List<string>();
-        var muunView = Moq.Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.PlugIns.SeasonNineSystems.IHnmoMuunViewPlugIn>()!);
+        var muunView = Moq.Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IHnmoMuunViewPlugIn>()!);
         muunView.Setup(v => v.ShowMuunAsync(Moq.It.IsAny<string>(), Moq.It.IsAny<bool>()))
             .Callback<string, bool>((json, _) => sentPayloads.Add(json))
             .Returns(ValueTask.CompletedTask);
