@@ -86,7 +86,7 @@ internal static class EventRewardLedger
             {
                 // Point A: accept AlreadyCommitted/Conflict only when the existing row belongs to this account, kind,
                 // and character and carries the same semantic reward payload (e.g. retry with a different timestamp).
-                var existing = await context.GetByIdAsync<AssetOperation>(rewardId).ConfigureAwait(false);
+                var existing = await context.GetAssetOperationAsync(rewardId).ConfigureAwait(false);
                 if (existing is not null
                     && existing.AccountId == accountId
                     && string.Equals(existing.Kind, kind, StringComparison.Ordinal)
@@ -217,6 +217,15 @@ internal static class EventRewardLedger
                     foreach (var added in player.Inventory!.Items.Where(i => !durabilityBefore.ContainsKey(i)).ToList())
                     {
                         await player.InvokeViewPlugInAsync<Views.Inventory.IItemAppearPlugIn>(p => p.ItemAppearAsync(added)).ConfigureAwait(false);
+                    }
+
+                    foreach (var (existingItem, prevDurability) in durabilityBefore)
+                    {
+                        if (existingItem.Durability != prevDurability && player.Inventory!.Items.Contains(existingItem))
+                        {
+                            await player.InvokeViewPlugInAsync<Views.Inventory.IItemDurabilityChangedPlugIn>(
+                                p => p.ItemDurabilityChangedAsync(existingItem, false)).ConfigureAwait(false);
+                        }
                     }
 
                     if (player.Money != moneyBefore)
