@@ -562,6 +562,8 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
                         slot = (int)item.ItemSlot,
                         name = itemLock.Description,
                         unlockAt = Iso(itemLock.UnlockAtUtc),
+                        unlockAtText = itemLock.UnlockAtUtc is { } unlockEn ? engine.Local(unlockEn, vietnamese: false) : null,
+                        unlockAtTextVi = itemLock.UnlockAtUtc is { } unlockVi ? engine.Local(unlockVi, vietnamese: true) : null,
                         instantUntil = Iso(AccountSafetyEngine.InstantUntilOf(itemLock, now)),
                     });
                 }

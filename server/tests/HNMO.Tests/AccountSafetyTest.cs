@@ -360,6 +360,8 @@ public sealed class AccountSafetyTest
         var locked = root.GetProperty("locks")[0];
         Assert.That((locked.GetProperty("storage").GetString(), locked.GetProperty("slot").GetInt32(), locked.GetProperty("name").GetString()), Is.EqualTo(("inventory", (int)BagSlot, "Kris")));
         Assert.That(locked.TryGetProperty("unlockAt", out _), Is.True);
+        Assert.That(locked.GetProperty("unlockAtText").GetString(), Is.Not.Null.And.Not.Empty);
+        Assert.That(locked.GetProperty("unlockAtTextVi").GetString(), Is.Not.Null.And.Not.Empty);
         Assert.That(locked.TryGetProperty("instantUntil", out _), Is.False, "Waiting lock must not expose instantUntil.");
         Assert.That(root.GetProperty("event").GetProperty("action").GetString(), Is.EqualTo("trade"));
     }
