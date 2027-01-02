@@ -57,9 +57,10 @@ public class ItemTraceK4OriginTests
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.GameContext.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1 });
         var reward = new MissionReward { Items = [new MissionItemReward { Group = 14, Number = 13, Level = 0 }] };
-        var give = typeof(MissionsPlugIn).GetMethod("GiveRewardAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var plugIn = new MissionsPlugIn { CommitForTests = (_, _) => ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Committed) };
+        var give = typeof(MissionsPlugIn).GetMethod("GiveRewardOnceAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
-        var result = await ((ValueTask<MissionClaimResult>)give.Invoke(null, [player, "k4login", reward, "daily:k4", "test"])!).ConfigureAwait(false);
+        var (result, _) = await ((ValueTask<(MissionClaimResult Result, bool KeepClaimed)>)give.Invoke(plugIn, [player, "k4login", reward, "daily:k4", "test", DateTime.UtcNow])!).ConfigureAwait(false);
 
         Assert.That(result, Is.EqualTo(MissionClaimResult.Ok));
         var origin = await K4Trace.OriginAsync(player.Inventory!.Items.Single()).ConfigureAwait(false);
@@ -184,8 +185,9 @@ public class ItemTraceK4OriginTests
             await K4Trace.FillBagAsync(player).ConfigureAwait(false);
         }
 
-        var give = typeof(MissionsPlugIn).GetMethod("GiveRewardAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var result = await ((ValueTask<MissionClaimResult>)give.Invoke(null, [player, "k4login", reward, "daily:k4", "test"])!).ConfigureAwait(false);
+        var plugIn = new MissionsPlugIn { CommitForTests = (_, _) => ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Committed) };
+        var give = typeof(MissionsPlugIn).GetMethod("GiveRewardOnceAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var (result, _) = await ((ValueTask<(MissionClaimResult Result, bool KeepClaimed)>)give.Invoke(plugIn, [player, "k4login", reward, "daily:k4", "test", DateTime.UtcNow])!).ConfigureAwait(false);
 
         Assert.That(result, Is.EqualTo(zenFull ? MissionClaimResult.ZenFull : MissionClaimResult.BagFull));
         Assert.That(player.Inventory!.Items.Any(i => i.Definition!.Number == 13), Is.False, "no reward item");
