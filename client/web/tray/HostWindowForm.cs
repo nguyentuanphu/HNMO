@@ -1688,7 +1688,8 @@ internal sealed class HostWindowForm : Form
         var showSetup = forceShowForNewAccount
             || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
             || this._setupOpenedFromSettings;
-        var fullWindowSetup = showSetup && this._setupPanel.IsWebViewAvailable;
+        // Only until the host account exists: afterwards the host needs Stop and Restart beside an unfinished setup.
+        var fullWindowSetup = showSetup && this.NoHostAccount && this._setupPanel.IsWebViewAvailable;
         this._setupPanel.Visible = showSetup;
         this._headerPanel.Visible = !fullWindowSetup;
         this._bannersContainer.Visible = !fullWindowSetup;
