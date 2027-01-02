@@ -48,6 +48,11 @@ public sealed class UltimateAutoPlayPlugIn :
     /// <returns>The highest VIP level granted on the character or account.</returns>
     public static int GetVipLevel(Player player)
     {
+        if (!HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext))
+        {
+            return 0;
+        }
+
         var characterLevel = (int)Math.Floor(player.Attributes?[Stats.IsVip] ?? 0);
         var accountLevel = player.Account is { } account
             ? (int)Math.Floor(account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow))

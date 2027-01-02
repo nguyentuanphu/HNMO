@@ -102,6 +102,11 @@ public sealed class WebsiteMarketController(
             return this.StatusCode(403, new { error = "off" });
         }
 
+        if (MarketPlugIn.IsClosing || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !engine.Configuration.ClassicOptIn))
+        {
+            return this.StatusCode(403, new { error = "closing" });
+        }
+
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
         if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)

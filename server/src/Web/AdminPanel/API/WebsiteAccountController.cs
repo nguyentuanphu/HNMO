@@ -123,9 +123,10 @@ public sealed class WebsiteAccountController(
         var presence = realmAccount is null
             ? (IReadOnlyDictionary<Guid, bool?>)new Dictionary<Guid, bool?>()
             : await WebsiteAccountPresence.ReadAsync(realmAccount, online, servers, logger, cancellationToken).ConfigureAwait(false);
-        var vipLevel = realmAccount is null ? 0 : (int)realmAccount.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
-        var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
+        var vipAllowed = !HNMO.GameLogic.PlugIns.ClassicRules.Active || vipConfig is { ClassicOptIn: true };
+        var vipLevel = !vipAllowed || realmAccount is null ? 0 : (int)realmAccount.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
+        var vipTier = vipAllowed ? vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel) : null;
         var (cashShopExists, cashShopStoredActive, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(persistence, typeof(CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
         var cashShopInConfig = configuration?.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID);
         var cashShopEnabled = (cashShopExists ? cashShopStoredActive : cashShopInConfig?.IsActive ?? false)

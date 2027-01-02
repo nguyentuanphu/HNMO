@@ -71,6 +71,7 @@ public sealed class WebsiteEscrowController(
             {
                 v = 1,
                 enabled = true,
+                isClosing = EscrowContractsPlugIn.IsClosing || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !cfg.ClassicOptIn),
                 rules = ToRulesDto(cfg),
                 openContracts = open,
                 feeTotals,

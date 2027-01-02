@@ -79,7 +79,8 @@ public class MuHelper : AsyncDisposable
             return false;
         }
 
-        var minimumLevel = configuration.GetMinimumLevel((this._player.Attributes?[Stats.IsVip] ?? 0) > 0);
+        var isVip = HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(this._player.GameContext) && (this._player.Attributes?[Stats.IsVip] ?? 0) > 0;
+        var minimumLevel = configuration.GetMinimumLevel(isVip);
         if (this._player.Level < minimumLevel)
         {
             await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperMinimumLevel), minimumLevel).ConfigureAwait(false);

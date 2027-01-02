@@ -65,6 +65,7 @@ else
                 <div class="event-fields__all d-flex flex-wrap gap-4">
                     <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="market-website" @bind="c.AllowWebsite" /><span class="form-check-label">@L("Also on the website, for prices in coins", "Dùng được trên website, với giá bằng coin")</span></label>
                     <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="market-safezone" @bind="c.SafeZoneOnly" /><span class="form-check-label">@L("In the game only inside a safe zone", "Trong game chỉ dùng ở vùng an toàn")</span></label>
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="market-classic-optin" @bind="c.ClassicOptIn" /><span class="form-check-label">@L("Allow on Classic 0.97d (off by default)", "Cho phép trên Classic 0.97d (mặc định tắt)")</span></label>
                 </div>
                 <div class="event-fields__all">
                     <ObjectsField Id="market-banned" Kind="GamePictureKind.Item" Label="@L("Items nobody may sell here", "Vật phẩm cấm rao bán")" AddText="@L("Forbid an item", "Cấm vật phẩm")" Objects="this.BannedItems" OnAdd="item => this.ChangeBanned(item, true)" OnRemove="item => this.ChangeBanned(item, false)" />

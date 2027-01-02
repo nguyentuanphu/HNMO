@@ -4,8 +4,12 @@
 
 namespace HNMO.Tests;
 
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.LiveView;
 using HNMO.GameLogic.PlugIns.Vip;
 using NUnit.Framework;
 
@@ -69,5 +73,32 @@ public sealed class ClassicMarketEscrowVipTests
         Assert.That(unavailable, Does.Contain("ResetVipOptions.AppliesToRelife"));
         Assert.That(unavailable, Does.Contain("MultiVaultConfiguration.VipExtraVaults"));
         Assert.That(unavailable, Does.Contain("MuHelperConfiguration.VipMinLevel"));
+    }
+
+    /// <summary>On Classic with VIP off, LiveSessionFacts.GetVipLevel returns 0 even when the account holds Stats.IsVip.</summary>
+    [Test]
+    public void LiveSessionFacts_GetVipLevel_ReturnsZeroOnClassicWhenOptInIsOff()
+    {
+        var previous = ClassicRules.ActiveOverride;
+        try
+        {
+            ClassicRules.ActiveOverride = true;
+            var account = new HNMO.Persistence.BasicModel.Account { LoginName = "vip-classic-test" };
+            account.Attributes.Add(new HNMO.Persistence.BasicModel.StatAttribute(Stats.IsVip, 2));
+
+            var vipOff = new VipConfiguration { Enabled = true, ClassicOptIn = false };
+            var vipOn = new VipConfiguration { Enabled = true, ClassicOptIn = true };
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(LiveSessionFacts.GetVipLevel(null, account, account.LoginName, DateTime.UtcNow), Is.EqualTo(0));
+                Assert.That(LiveSessionFacts.GetVipLevel(vipOff, account, account.LoginName, DateTime.UtcNow), Is.EqualTo(0));
+                Assert.That(LiveSessionFacts.GetVipLevel(vipOn, account, account.LoginName, DateTime.UtcNow), Is.EqualTo(2));
+            });
+        }
+        finally
+        {
+            ClassicRules.ActiveOverride = previous;
+        }
     }
 }

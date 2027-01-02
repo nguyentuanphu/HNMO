@@ -60,11 +60,15 @@ public sealed class CustomRanksPlugIn :
         var level = player.Level;
         var masterLevel = (int)(player.Attributes?[Stats.MasterLevel] ?? 0f);
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0f);
-        var fromAttr = (int)(player.Attributes?[Stats.IsVip] ?? 0f);
-        var fromAcct = player.Account is { } acc
-            ? (int)acc.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow)
-            : 0;
-        var vipLevel = Math.Max(fromAttr, fromAcct);
+        var vipLevel = 0;
+        if (HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext))
+        {
+            var fromAttr = (int)(player.Attributes?[Stats.IsVip] ?? 0f);
+            var fromAcct = player.Account is { } acc
+                ? (int)acc.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow)
+                : 0;
+            vipLevel = Math.Max(fromAttr, fromAcct);
+        }
 
         var missionsClaimed = 0;
         if (ch is not null && MissionsPlugIn.Get(player.GameContext) is { } missions)

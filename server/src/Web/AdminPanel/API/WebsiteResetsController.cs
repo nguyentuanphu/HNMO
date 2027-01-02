@@ -83,13 +83,14 @@ public sealed class WebsiteResetsController(
         var busy = await this.BusyAsync(account.LoginName).ConfigureAwait(false);
         var names = GiftCodesPlugIn.ItemNames(configuration);
         var isLocked = await this.ItemLockCheckAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        var vipAllowed = await this.IsVipAllowedAsync(cancellationToken).ConfigureAwait(false);
         return this.Content(ResetStateWriter.Serialize(new
         {
             v = 1,
             loginName = account.LoginName,
             busy,
             options = Options(engine.Configuration),
-            characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => Character(engine, account, c, configuration.MaximumLevel, busy, names, isLocked)).ToList(),
+            characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => Character(engine, account, c, configuration.MaximumLevel, busy, names, isLocked, vipAllowed)).ToList(),
         }), "application/json");
     }
 
@@ -154,7 +155,8 @@ public sealed class WebsiteResetsController(
                 return this.BadRequest(new { error = "character" });
             }
 
-            engine.SetDelegated(SubjectOf(account, character, configuration.MaximumLevel), action == "delegated-on");
+            var vipAllowed = await this.IsVipAllowedAsync(cancellationToken).ConfigureAwait(false);
+            engine.SetDelegated(SubjectOf(account, character, configuration.MaximumLevel, vipAllowed: vipAllowed), action == "delegated-on");
             Save(engine);
             logger.LogInformation("Resets: {Login} switched the delegated reset of {Character} {State} on the website.", login, character.Name, action == "delegated-on" ? "on" : "off");
             return await this.AnswerAsync(engine, configuration, login, character.Name, nameof(ResetResult.Ok), null, names, cancellationToken).ConfigureAwait(false);
@@ -300,7 +302,7 @@ public sealed class WebsiteResetsController(
         allowDelegated = configuration.Website.AllowDelegatedSwitch && configuration.Delegated.Enabled,
     };
 
-    private static object Character(ResetEngine engine, Account account, Character character, int maximumLevel, string? busy, Func<short, short, string?> names, Func<Item, bool> isLocked) => new
+    private static object Character(ResetEngine engine, Account account, Character character, int maximumLevel, string? busy, Func<short, short, string?> names, Func<Item, bool> isLocked, bool vipAllowed) => new
     {
         cls = character.CharacterClass?.Number ?? 0,
         className = character.CharacterClass?.Name.ValueInNeutralLanguage ?? string.Empty,
@@ -311,10 +313,10 @@ public sealed class WebsiteResetsController(
         stats = ResetApplier.IncreasableStats(character).Where(s => ResetApplier.StatKey(s.Attribute!) is not null)
             .ToDictionary(s => ResetApplier.StatKey(s.Attribute!)!, s => (int)Get(character, s.Attribute!)),
         busy,
-        state = ResetStateWriter.State(engine, SubjectOf(account, character, maximumLevel, isLocked), DateTime.UtcNow, names),
+        state = ResetStateWriter.State(engine, SubjectOf(account, character, maximumLevel, isLocked, vipAllowed), DateTime.UtcNow, names),
     };
 
-    private static ResetSubject SubjectOf(Account account, Character character, int maximumLevel, Func<Item, bool>? isLocked = null)
+    private static ResetSubject SubjectOf(Account account, Character character, int maximumLevel, Func<Item, bool>? isLocked = null, bool vipAllowed = true)
     {
         var items = character.Inventory?.Items.ToList() ?? new List<Item>();
         return new ResetSubject
@@ -328,9 +330,20 @@ public sealed class WebsiteResetsController(
             Resets = (int)Get(character, Stats.Resets),
             Zen = character.Inventory?.Money ?? 0,
             Coins = ResetApplier.CoinsOf(account),
-            VipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow),
+            VipLevel = vipAllowed ? (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow) : 0,
             CountItems = cost => ResetApplier.Count(items, cost, isLocked),
         };
+    }
+
+    private async Task<bool> IsVipAllowedAsync(CancellationToken cancellationToken)
+    {
+        if (!HNMO.GameLogic.PlugIns.ClassicRules.Active)
+        {
+            return true;
+        }
+
+        var vipConfig = await PlugInSettings.ReadActiveAsync<HNMO.GameLogic.PlugIns.Vip.VipConfiguration>(persistence, typeof(HNMO.GameLogic.PlugIns.Vip.VipPlugIn), cancellationToken).ConfigureAwait(false);
+        return vipConfig is { ClassicOptIn: true };
     }
 
     private static float Get(Character character, AttributeDefinition attribute) =>
@@ -432,7 +445,8 @@ public sealed class WebsiteResetsController(
     private async Task<(string Result, object? Plan, Action? PostSave)> ResetAsync(ResetEngine engine, GameConfiguration configuration, IContext context, Account account, Character character, bool relife, Func<short, short, string?> names)
     {
         var isLocked = await this.ItemLockCheckAsync(account.LoginName, default).ConfigureAwait(false);
-        var subject = SubjectOf(account, character, configuration.MaximumLevel, isLocked);
+        var vipAllowed = await this.IsVipAllowedAsync(default).ConfigureAwait(false);
+        var subject = SubjectOf(account, character, configuration.MaximumLevel, isLocked, vipAllowed);
         var now = DateTime.UtcNow;
         var catchupCfg = await PlugInSettings.ReadActiveAsync<CatchupCapConfiguration>(persistence, typeof(CatchupCapPlugIn), () => new CatchupCapConfiguration(), default).ConfigureAwait(false);
         var catchupEngine = catchupCfg is null ? null : new CatchupCapEngine(catchupCfg, CatchupCapStore.Open(catchupCfg.FileName), enabled: true);
@@ -502,12 +516,13 @@ public sealed class WebsiteResetsController(
         var character = account?.Characters.FirstOrDefault(c => c.Name == characterName);
         var busy = await this.BusyAsync(login).ConfigureAwait(false);
         var isLocked = await this.ItemLockCheckAsync(login, cancellationToken).ConfigureAwait(false);
+        var vipAllowed = await this.IsVipAllowedAsync(cancellationToken).ConfigureAwait(false);
         return this.Content(ResetStateWriter.Serialize(new
         {
             v = 1,
             result,
             plan,
-            character = account is null || character is null ? null : Character(engine, account, character, configuration.MaximumLevel, busy, names, isLocked),
+            character = account is null || character is null ? null : Character(engine, account, character, configuration.MaximumLevel, busy, names, isLocked, vipAllowed),
         }), "application/json");
     }
 
