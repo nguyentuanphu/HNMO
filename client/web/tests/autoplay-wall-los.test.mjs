@@ -178,7 +178,7 @@ test('allows 20 s for misses only (damage === 0), then drops target for 15 s', (
   assert.equal(casts[casts.length - 1].id, 2);
 });
 
-test('resets no-hit clock when attack pauses longer than 1 s', () => {
+test('resets no-hit clock when attack pauses longer than 3 s', () => {
   const m1 = makeMonster(1, 11, 10, 1.0);
   const m2 = makeMonster(2, 12, 10, 1.0);
   const { ap, casts } = makeHarness({
@@ -188,12 +188,38 @@ test('resets no-hit clock when attack pauses longer than 1 s', () => {
   });
 
   ap.update(1000);
-  ap.update(1500);
-  // Pause for 1.5 s (e.g. buff/heal/loot) -> clock rests
-  ap.update(3000);
-  ap.update(7500); // wait another > 1 s resets again; check continuous 4.5 s stays on m1
-  for (let t = 8000; t <= 12000; t += 500) ap.update(t);
+  ap.update(2000);
+  // Pause for 3.5 s (e.g. buff/heal/loot) -> clock rests
+  ap.update(5500);
+  for (let t = 6500; t <= 10000; t += 1000) ap.update(t);
   assert.equal(casts[casts.length - 1].id, 1);
+});
+
+test('combo gaps of 2 s still drop an unanswered target after 5 s', () => {
+  const m1 = makeMonster(1, 11, 10, 1.0);
+  const m2 = makeMonster(2, 12, 10, 1.0);
+  const { ap, casts } = makeHarness({
+    monsters: [m1, m2],
+    isBlocked: () => false,
+    isRanged: () => true,
+  });
+  // Enable combo rotation with 2 s gaps between casts (<= 3 s threshold)
+  const cfg = initialAutoPlayConfig();
+  cfg.huntingRange = 6;
+  cfg.useCombo = true;
+  cfg.skills = [17, 18, 19];
+  cfg.fallbackBasicAttack = true;
+  ap.setConfig(cfg);
+
+  ap.update(1000);
+  assert.equal(casts[casts.length - 1].id, 1);
+  ap.update(3000); // 2 s gap -> clock keeps running
+  assert.equal(casts[casts.length - 1].id, 1);
+  ap.update(5000); // 2 s gap -> 4 s elapsed, still on m1
+  assert.equal(casts[casts.length - 1].id, 1);
+  ap.update(6000); // 5 s elapsed with no answer -> drops m1
+  ap.update(7000);
+  assert.equal(casts[casts.length - 1].id, 2);
 });
 
 test('keeps hitting high-HP boss when real damage hits arrive even if health bar stands still', () => {
