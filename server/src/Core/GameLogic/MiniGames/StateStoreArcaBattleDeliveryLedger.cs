@@ -37,10 +37,11 @@ public sealed class StateStoreArcaBattleDeliveryLedger : IArcaBattleDeliveryLedg
             return false;
         }
 
+        var normalized = deliveryKey.Trim().ToLowerInvariant();
         try
         {
             var state = this._stateStore.Read<ReceiptState>(this._fileName, SectionKey);
-            return state?.Keys.Contains(deliveryKey) == true;
+            return state?.Keys.Contains(normalized) == true;
         }
 #pragma warning disable CA1031 // Lookup failure must return null so Unknown records are never settled blindly.
         catch
@@ -56,11 +57,12 @@ public sealed class StateStoreArcaBattleDeliveryLedger : IArcaBattleDeliveryLedg
         ArgumentException.ThrowIfNullOrWhiteSpace(deliveryKey);
         ArgumentNullException.ThrowIfNull(saveReward);
 
+        var normalized = deliveryKey.Trim().ToLowerInvariant();
         var saved = false;
         this._stateStore.Update<ReceiptState>(this._fileName, SectionKey, current =>
         {
             var next = current ?? new ReceiptState();
-            if (next.Keys.Contains(deliveryKey))
+            if (next.Keys.Contains(normalized))
             {
                 saved = false;
                 return next;
@@ -68,7 +70,7 @@ public sealed class StateStoreArcaBattleDeliveryLedger : IArcaBattleDeliveryLedg
 
             if (saveReward())
             {
-                next.Keys.Add(deliveryKey);
+                next.Keys.Add(normalized);
                 saved = true;
             }
 
@@ -80,6 +82,6 @@ public sealed class StateStoreArcaBattleDeliveryLedger : IArcaBattleDeliveryLedg
 
     private sealed class ReceiptState
     {
-        public HashSet<string> Keys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> Keys { get; set; } = new(StringComparer.Ordinal);
     }
 }

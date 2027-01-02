@@ -59,8 +59,9 @@ internal sealed class Batch92ArcaReceiptTests
             Assert.That(ledger.ContainsKey(key), Is.True);
         });
 
-        // Duplicate delivery with the same key is refused immediately by the ledger.
-        var savedAgain = ledger.SaveRewardWithKey(key, () =>
+        // Duplicate delivery with the same key (including different casing) is refused immediately by the ledger.
+        Assert.That(ArcaBattleSession.MakeDeliveryKey("B-92", "HERO92"), Is.EqualTo(key));
+        var savedAgain = ledger.SaveRewardWithKey(ArcaBattleSession.MakeDeliveryKey("B-92", "HERO92"), () =>
         {
             rewardCount++;
             return true;

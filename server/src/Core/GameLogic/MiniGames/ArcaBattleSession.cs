@@ -81,11 +81,12 @@ public sealed class ArcaBattleSession
         }
     }
 
-    /// <summary>Builds the fixed idempotent delivery key stored together with a reward grant.</summary>
+    /// <summary>Builds the fixed, lowercase-normalized idempotent delivery key stored together with a reward grant.</summary>
     /// <param name="battleId">The battle identifier.</param>
     /// <param name="characterName">The character name.</param>
-    /// <returns>The fixed delivery key.</returns>
-    public static string MakeDeliveryKey(string battleId, string characterName) => $"arca-reward:{battleId}:{characterName}";
+    /// <returns>The normalized delivery key.</returns>
+    public static string MakeDeliveryKey(string battleId, string characterName)
+        => $"arca-reward:{(battleId ?? string.Empty).Trim().ToLowerInvariant()}:{(characterName ?? string.Empty).Trim().ToLowerInvariant()}";
 
     /// <summary>Opens registration and clears prior participants for a new battle.</summary>
     /// <param name="duration">Battle duration.</param>

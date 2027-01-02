@@ -52,10 +52,6 @@ public sealed class RealmHost(HostExtensions? extensions = null)
     /// <summary>Gets a function which is called when all servers which start by themselves run.</summary>
     public Action<IServiceProvider>? Started { get; init; }
 
-    /// <summary>Verifies that a configured shared account store supports two-phase commit before accepting players.</summary>
-    /// <param name="store">The configured shared account store.</param>
-    /// <param name="realm">The realm profile.</param>
-    /// <exception cref="StartupCancelledException">Thrown when <paramref name="store"/> does not implement <see cref="ICoordinatedSharedCoinStore"/>.</exception>
     /// <summary>Recovers any interrupted Arca Battle reward deliveries once during host startup and reconciles Unknown records against the delivery ledger before servers accept players.</summary>
     /// <param name="services">The host service provider.</param>
     /// <param name="logger">The logger.</param>
@@ -92,6 +88,10 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         return recovered;
     }
 
+    /// <summary>Verifies that a configured shared account store supports two-phase commit before accepting players.</summary>
+    /// <param name="store">The configured shared account store.</param>
+    /// <param name="realm">The realm profile.</param>
+    /// <exception cref="StartupCancelledException">Thrown when <paramref name="store"/> does not implement <see cref="ICoordinatedSharedCoinStore"/>.</exception>
     public static void EnsureCoordinatedSharedStore(ISharedAccountStore store, RealmProfile realm)
     {
         ArgumentNullException.ThrowIfNull(store);
