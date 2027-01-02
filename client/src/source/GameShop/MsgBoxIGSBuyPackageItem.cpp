@@ -66,7 +66,7 @@ void CMsgBoxIGSBuyPackageItem::Initialize(CShopPackage* pPackage)
     // Period
     wcsncpy_s(m_szPeriod, g_InGameShopSystem->GetPackagePeriodText(*pPackage).c_str(), _TRUNCATE);
 
-    m_wItemCode = _wtoi(pPackage->InGamePackageID);
+    m_wItemCode = g_InGameShopSystem->ResolvePackageItemCode(*pPackage);
 
     ZeroMemory(m_szDescription, sizeof(wchar_t) * UIMAX_TEXT_LINE * MAX_TEXT_LENGTH);
 

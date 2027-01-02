@@ -515,7 +515,8 @@ void CInGameShop::OpenGiftWindow(CShopPackage& package)
 
     CMsgBoxIGSSendGift* pMsgBox = NULL;
     CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSSendGiftLayout), &pMsgBox);
-    pMsgBox->Initialize(package.PackageProductSeq, package.ProductDisplaySeq, 0, _wtoi(package.InGamePackageID),
+    pMsgBox->Initialize(package.PackageProductSeq, package.ProductDisplaySeq, 0,
+                        g_InGameShopSystem->ResolvePackageItemCode(package),
                         price.cashType, name.c_str(), price.text.c_str(), period.c_str());
 }
 
