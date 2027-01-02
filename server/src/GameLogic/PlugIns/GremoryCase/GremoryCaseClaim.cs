@@ -33,6 +33,9 @@ public enum GremoryCaseClaimError
 
     /// <summary>The database didn't take the claim; nothing changed (or the outcome is still being checked).</summary>
     SaveFailed,
+
+    /// <summary>Another window still holds unstored items (e.g. mix window after closing backup).</summary>
+    WindowOpen,
 }
 
 /// <summary>
@@ -157,11 +160,7 @@ public static class GremoryCaseClaim
 
         if (!player.IsEveryItemStored)
         {
-            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-            await player.ShowBlueMessageAsync(isVi
-                ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước."
-                : "Put the items from the other window back into your bag first.").ConfigureAwait(false);
-            return GremoryCaseClaimError.NotLoaded;
+            return GremoryCaseClaimError.WindowOpen;
         }
 
         var activity = ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
