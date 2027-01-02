@@ -123,7 +123,20 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
                 return;
             }
 
-            Interlocked.CompareExchange(ref this._goal, new(new WeakReference<IAttackable>(target), true), null);
+            while (true)
+            {
+                var current = Volatile.Read(ref this._goal);
+                if (current is not null && current.Target is not null)
+                {
+                    break;
+                }
+
+                if (Interlocked.CompareExchange(ref this._goal, new(new WeakReference<IAttackable>(target), true), current) == current)
+                {
+                    break;
+                }
+            }
+
             if (this.TryWakeFromSleep())
             {
                 monster.WakeUp();
@@ -178,7 +191,8 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     private IAttackable? SelectTarget()
     {
         var old = this._goal;
-        var known = old?.Target;
+        var oldTarget = old?.Target;
+        var known = oldTarget;
         var range = monster.Definition.ViewRange;
         if (known is not null && (!this.CanBeTarget(known, range + FollowMargin) || (!old!.IsProvoked && !this.IsEnemy(known))))
         {
@@ -190,8 +204,8 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             known = this.FindTarget(range) ?? known;
         }
 
-        // A hit or a new life in between counts more.
-        if (known != old?.Target)
+        // A hit or a new life in between counts more; also clear a dead Goal whose weak target was collected.
+        if (known != oldTarget || (known is null && old is not null))
         {
             Interlocked.CompareExchange(ref this._goal, known is null ? null : new(new WeakReference<IAttackable>(known), false), old);
         }

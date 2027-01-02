@@ -24,15 +24,18 @@ public sealed class Party
 
     private readonly Lock _lock = new();
     private readonly GameConfiguration _configuration;
+    private readonly Action<Party>? _onClosed;
     private readonly LatestViews _healthViews = new();
     private volatile IReadOnlyList<IPartyMember> _members = [];
     private volatile bool _isClosed;
 
     /// <summary>Initializes a new instance of the <see cref="Party"/> class.</summary>
     /// <param name="configuration">The configuration, which limits the size.</param>
-    internal Party(GameConfiguration configuration)
+    /// <param name="onClosed">Optional callback invoked immediately when the party closes.</param>
+    internal Party(GameConfiguration configuration, Action<Party>? onClosed = null)
     {
         this._configuration = configuration;
+        this._onClosed = onClosed;
     }
 
     /// <summary>Gets the stable identifier of this party instance.</summary>
@@ -197,6 +200,7 @@ public sealed class Party
             this._isClosed = true;
             this._members = [];
             Count.Add(-1);
+            this._onClosed?.Invoke(this);
             return;
         }
 

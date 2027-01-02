@@ -29,7 +29,7 @@ public sealed class PartyManager(GameConfiguration configuration) : IPartyManage
     /// <inheritdoc />
     public Party? CreateParty(Player master, Player member)
     {
-        var party = new Party(configuration);
+        var party = new Party(configuration, this.RemoveClosed);
         if (!party.Begin(master, member))
         {
             return null;
@@ -60,13 +60,6 @@ public sealed class PartyManager(GameConfiguration configuration) : IPartyManage
         else
         {
             party.Remove(player);
-            if (party.IsClosed)
-            {
-                lock (this._lock)
-                {
-                    this._parties.Remove(party);
-                }
-            }
         }
     }
 
@@ -85,6 +78,14 @@ public sealed class PartyManager(GameConfiguration configuration) : IPartyManage
         foreach (var party in this.Parties)
         {
             await party.UpdateAsync().ConfigureAwait(false);
+        }
+    }
+
+    private void RemoveClosed(Party party)
+    {
+        lock (this._lock)
+        {
+            this._parties.Remove(party);
         }
     }
 }
