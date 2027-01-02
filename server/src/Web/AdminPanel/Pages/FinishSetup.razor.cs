@@ -121,17 +121,17 @@ public partial class FinishSetup : ComponentBase, IDisposable
             || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
 
     private string InfoTipWhatItChangesEn => this._isFullMode
-        ? "Walks through the 5-step host setup wizard (seasons, server name, rates, online access, security)."
+        ? "Walks through all host settings (seasons, server name, rates, online access, security)."
         : "Walks through the 3-step first setup (seasons, server name & presets, safety & done).";
 
     private string InfoTipWhatItChangesVi => this._isFullMode
-        ? "Hướng dẫn 5 bước thiết lập ban đầu (season, tên server, tỷ lệ, mở online, bảo mật)."
+        ? "Hướng dẫn toàn bộ thiết lập ban đầu (season, tên server, tỷ lệ, mở online, bảo mật)."
         : "Hướng dẫn 3 bước thiết lập ban đầu (season, tên server & gói cài đặt, an toàn & hoàn tất).";
 
     private string PageHelpText => this._isFullMode
         ? L(
-            "Guided 5-step setup wizard. Every step is skippable: (1) choose active seasons and link your Google / HNMO Hub account, (2) set your server brand name and description, (3) verify your public address and optional outbound email, (4) optionally configure your own Google OAuth Client ID for players, and (5) review safety & backups and finish.",
-            "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả server, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.")
+            "Guided full setup. Every step is skippable: (1) choose active seasons and link your Google / HNMO Hub account, (2) set your server brand name and description, (3) verify your public address and optional outbound email, (4) optionally configure your own Google OAuth Client ID for players, and (5) review safety & backups and finish.",
+            "Trình hướng dẫn toàn bộ thiết lập. Mọi bước đều có thể bỏ qua: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả server, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.")
         : L(
             "Quick 3-step first setup: (1) choose active seasons and link your Google / HNMO Hub account, (2) name your server and pick presets, and (3) review safety & backups and finish. Address, email, and player Google sign-in are only needed later if you open your server online.",
             "Thiết lập nhanh 3 bước: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên server và chọn độ khó, và (3) kiểm tra an toàn & sao lưu rồi hoàn tất. Địa chỉ, email và đăng nhập Google cho người chơi chỉ cần sau này nếu bạn mở server online.");
