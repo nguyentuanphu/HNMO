@@ -21,7 +21,7 @@ SoundFoldersLoadResult LoadSoundFoldersFile(const std::filesystem::path& file)
     SoundFoldersLoadResult result;
     std::error_code error;
     const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(file.wstring());
-    if (!inPak && !std::filesystem::exists(file, error))
+    if (!inPak && (Data::SeasonData::IsHiddenByPak(file.wstring()) || !std::filesystem::exists(file, error)))
     {
         return result;
     }

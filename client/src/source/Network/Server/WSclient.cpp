@@ -20,6 +20,7 @@
 #include "UI/Windows/LoginSceneUpdates.h"
 #include "UI/Core/WindowAccess.h"
 #include "UI/Social/SocialUpdates.h"
+#include "UI/Social/FriendWindow.h"
 #include <memory>
 #include <utility>
 #include <vector>
@@ -7370,6 +7371,25 @@ void ReceiveParty(const BYTE* ReceiveBuffer)
     auto Data = (LPPHEADER_DEFAULT_KEY)ReceiveBuffer;
     PartyKey = ((int)(Data->KeyH) << 8) + Data->KeyL;
 
+    const int partyIdx = FindCharacterIndex(PartyKey);
+    if (MUHelper::g_MuHelper.IsActive() && partyIdx >= 0 && partyIdx < MAX_CHARACTERS_CLIENT)
+    {
+        const auto& mhCfg = MUHelper::g_MuHelper.GetConfig();
+        const auto& requester = CharactersClient[partyIdx];
+        const bool isFriend = mhCfg.bAutoAcceptFriend && g_pFriendList != nullptr && g_pFriendList->HasFriend(requester.ID);
+        const bool isGuild = mhCfg.bAutoAcceptGuild
+            && Hero != nullptr
+            && Hero->GuildMarkIndex >= 0
+            && requester.GuildMarkIndex >= 0
+            && wcscmp(GuildMark[Hero->GuildMarkIndex].GuildName, GuildMark[requester.GuildMarkIndex].GuildName) == 0;
+        if (isFriend || isGuild)
+        {
+            SocketClient->ToGameServer()->SendPartyInviteResponse(true, PartyKey);
+            App::Control::Events::RecordPartyInvited(PartyKey);
+            return;
+        }
+    }
+
     UI::Dialogs::ConfirmRequest cfg;
     cfg.cancellable = true;
     cfg.lines = {
@@ -14129,6 +14149,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x57)
         {
             MUHelper::HnmoState().HandlePolicyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x85)
+        {
+            MUHelper::HnmoState().HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x09)
         {

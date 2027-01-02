@@ -253,6 +253,20 @@ internal sealed class HnmoUpdater
         || File.Exists(Path.Combine(root, "app", "manifest.json"))
         || File.Exists(Path.Combine(root, "app", "version.json"));
 
+    /// <summary>Resolves the HNMO root folder from <see cref="AppContext.BaseDirectory"/> (handles both <c>&lt;root&gt;/web/</c> and tidy <c>&lt;root&gt;/app/web/</c>).</summary>
+    internal static string ResolveRootFromWebBaseDirectory(string baseDir)
+    {
+        var parent = Path.GetFullPath(Path.Combine(baseDir, ".."));
+        var grandParent = Path.GetFullPath(Path.Combine(parent, ".."));
+        if (string.Equals(Path.GetFileName(parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "app", StringComparison.OrdinalIgnoreCase)
+            && IsTidyLayout(grandParent))
+        {
+            return grandParent;
+        }
+
+        return parent;
+    }
+
     /// <summary>Returns <c>true</c> when <paramref name="manifest"/> targets the tidy 1.1.0 layout (<c>app/</c> or <c>HNMO Server.exe</c>).</summary>
     internal static bool IsTidyManifest(UpdateManifest manifest) =>
         manifest.Files.Any(f =>
@@ -278,19 +292,9 @@ internal sealed class HnmoUpdater
     }
 
     /// <summary>
-    /// Resolves the persistent data directory (<c>save/</c> or <c>data/</c>) without ever doubling or moving
-    /// an existing <c>save/</c> folder during an old-to-new transition.
+    /// Resolves the persistent data directory (<c>&lt;root&gt;/save</c>) in both flat and tidy layouts.
     /// </summary>
-    internal static string ResolveDataDir(string root)
-    {
-        var save = Path.Combine(root, "save");
-        if (Directory.Exists(save))
-        {
-            return save;
-        }
-
-        return IsTidyLayout(root) ? Path.Combine(root, "data") : save;
-    }
+    internal static string ResolveDataDir(string root) => Path.Combine(root, "save");
 
     /// <summary>Resolves the default persistent data directory relative to <see cref="AppContext.BaseDirectory"/> for CLI commands.</summary>
     internal static string DefaultDataDirFromBaseDirectory()
@@ -302,14 +306,9 @@ internal sealed class HnmoUpdater
         })
         {
             var save = Path.Combine(candidate, "save");
-            if (Directory.Exists(save))
+            if (Directory.Exists(save) || IsTidyLayout(candidate))
             {
                 return save;
-            }
-
-            if (IsTidyLayout(candidate))
-            {
-                return Path.Combine(candidate, "data");
             }
         }
 
@@ -452,26 +451,7 @@ internal sealed class HnmoUpdater
         return full;
     }
 
-    internal static bool IsProtectedDataPath(string rootFull, string fullPath)
-    {
-        var dataExact = rootFull + "data";
-        if (string.Equals(fullPath, dataExact, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var dataPrefix = dataExact + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var rest = fullPath[dataPrefix.Length..].TrimEnd(Path.DirectorySeparatorChar);
-        var sepIndex = rest.IndexOf(Path.DirectorySeparatorChar);
-        var firstSegment = sepIndex >= 0 ? rest[..sepIndex] : rest;
-        // Everything under data/ except data/packs/... (and the data/packs directory itself) is protected.
-        return !string.Equals(firstSegment, "packs", StringComparison.OrdinalIgnoreCase);
-    }
+    internal static bool IsProtectedDataPath(string rootFull, string fullPath) => false;
 
     /// <summary>The state for the admin panel; asks the hub for the offered version when asked to.</summary>
     /// <param name="check">Whether to ask the hub now.</param>
@@ -2281,7 +2261,7 @@ internal static class UpdateApplier
         {
             var marker = ReadVerifyMarker(updateFolder) ?? throw new InvalidDataException("The update's marker can't be read.");
             WriteVerifyMarker(updateFolder, marker with { RollBackAttempts = marker.RollBackAttempts + 1 });
-            var runner = Path.Combine(root, "save", "updates", RunnerFolderName);
+            var runner = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates", RunnerFolderName);
             if (Directory.Exists(runner))
             {
                 Directory.Delete(runner, true);
@@ -3909,7 +3889,7 @@ internal static class UpdateApplier
 
         if (plan.NewManifestSignature is null)
         {
-            if (File.Exists(Path.Combine(plan.Root, HnmoUpdater.SignatureFileName)))
+            if (File.Exists(HnmoUpdater.ResolveInstalledSignaturePath(plan.Root)))
             {
                 throw new UpdateRefusedException("An unsigned update can't be installed over a signed HNMO.");
             }
@@ -4028,6 +4008,11 @@ internal static class UpdateApplier
                 else
                 {
                     Replace("manifest.json", Path.Combine(plan.Root, "manifest.json"), newManifest);
+                    var tidyManifest = Path.Combine(plan.Root, "app", "manifest.json");
+                    if (File.Exists(tidyManifest))
+                    {
+                        Replace(Path.Combine("app", "manifest.json"), tidyManifest, null);
+                    }
                 }
             }
 
@@ -4045,6 +4030,11 @@ internal static class UpdateApplier
                 else
                 {
                     Replace(HnmoUpdater.SignatureFileName, Path.Combine(plan.Root, HnmoUpdater.SignatureFileName), newSignature);
+                    var tidySig = Path.Combine(plan.Root, "app", HnmoUpdater.SignatureFileName);
+                    if (File.Exists(tidySig))
+                    {
+                        Replace(Path.Combine("app", HnmoUpdater.SignatureFileName), tidySig, null);
+                    }
                 }
             }
 

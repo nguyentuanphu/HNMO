@@ -7789,6 +7789,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
         public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized DefeatCountChatCommandPlugIn_Name text.</summary>
+        public static string DefeatCountChatCommandPlugIn_Name => ResourceManager.GetString("DefeatCountChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DefeatCountChatCommandPlugIn_Description text.</summary>
+        public static string DefeatCountChatCommandPlugIn_Description => ResourceManager.GetString("DefeatCountChatCommandPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized DismantleChatCommandPlugIn_Name text.</summary>
         public static string DismantleChatCommandPlugIn_Name => ResourceManager.GetString("DismantleChatCommandPlugIn_Name", resourceCulture)!;
 

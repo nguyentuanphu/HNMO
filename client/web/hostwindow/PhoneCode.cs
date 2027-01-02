@@ -51,7 +51,9 @@ internal sealed class PhoneCode : StackPanel
     public void Set(string title, string? url, byte[]? png, string missing)
     {
         this._title.Text = title;
-        this._address.Text = url ?? missing;
+        var showAddressText = png is null || string.IsNullOrWhiteSpace(url);
+        this._address.Text = showAddressText ? (url ?? missing) : string.Empty;
+        this._address.IsVisible = showAddressText;
         this._pictureFrame.IsVisible = png is not null;
         if (png is null || (this._shown is { } shown && shown.AsSpan().SequenceEqual(png)))
         {

@@ -217,7 +217,8 @@ void LoadThemeFonts(const ThemeInheritance& theme)
             path = setting.directory / path;
         const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path.wstring());
         std::error_code error;
-        const bool onDisk = std::filesystem::is_regular_file(path, error);
+        const bool onDisk =
+            !Data::SeasonData::IsHiddenByPak(path.wstring()) && std::filesystem::is_regular_file(path, error);
         if (!inPak && !onDisk)
             continue;
         const std::string name = inPak

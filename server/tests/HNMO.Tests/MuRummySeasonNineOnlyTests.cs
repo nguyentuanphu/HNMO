@@ -90,6 +90,11 @@ public class MuRummySeasonNineOnlyTests
         Assert.That(dropped, Is.Not.Null);
         Assert.That(dropped!.Definition, Is.SameAs(cardPieceDef));
 
+        // A card piece which is switched off doesn't drop.
+        cardPieceDef.IsActive = false;
+        Assert.That(plugin.RollExtraDrop(gameContext, monster, randomizer.Object), Is.Null);
+        cardPieceDef.IsActive = true;
+
         // Command list excludes /rummy outside Season 9 and includes it in Season 9.
         gameContext.PlugInManager.RegisterPlugIn<HNMO.GameLogic.PlugIns.ChatCommands.IChatCommandPlugIn, RummyChatCommandPlugIn>();
         var previousRealmCheck = HNMO.GameLogic.PlugIns.ChatCommands.ChatCommandTypeExtensions.IsSeasonNineRealm;

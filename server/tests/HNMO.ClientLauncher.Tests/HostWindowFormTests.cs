@@ -90,6 +90,86 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>N60: Overview shows Quick guide, Discord, and Zalo buttons matching Linux/macOS.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void Overview_ShowsQuickGuideAndCommunityButtons(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var saveDir = Path.Combine(tempDir, "save");
+            Directory.CreateDirectory(saveDir);
+            File.WriteAllText(Path.Combine(saveDir, "host-setup-checklist.json"), """{"WizardCompleted":true}""");
+            form.Show();
+            form.ApplySummary(CreateSampleSummary());
+            Assert.That(form.ActionButtons.ContainsKey("quick-guide"), Is.True);
+            Assert.That(form.ActionButtons.ContainsKey("community-link-discord"), Is.True);
+            Assert.That(form.ActionButtons.ContainsKey("community-link-zalo"), Is.True);
+
+            var guideBtn = GetPrivateField<Button>(form, "_quickGuideBtn");
+            var guideBody = GetPrivateField<Label>(form, "_quickGuideBodyLabel");
+            var discordBtn = GetPrivateField<Button>(form, "_discordBtn");
+            var zaloBtn = GetPrivateField<Button>(form, "_zaloBtn");
+
+            Assert.That(guideBtn.Visible, Is.True);
+            Assert.That(guideBtn.Enabled, Is.True);
+            Assert.That(guideBody.Visible, Is.False);
+            var onClick = typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            onClick.Invoke(guideBtn, [EventArgs.Empty]);
+            Assert.That(guideBody.Visible, Is.True);
+            onClick.Invoke(guideBtn, [EventArgs.Empty]);
+            Assert.That(guideBody.Visible, Is.False);
+
+            Assert.That(discordBtn.Visible, Is.False);
+            Assert.That(zaloBtn.Visible, Is.False);
+
+            var linksPath = Path.Combine(tempDir, "save", "hub-community-links.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(linksPath)!);
+            File.WriteAllText(linksPath, """{"masterEnabled":true,"links":[{"kind":"discord","enabled":true,"url":"https://discord.gg/hnmo-test"},{"kind":"zalo","enabled":true,"url":"https://zalo.me/g/hnmo-test"}]}""");
+            form.ApplySummary(CreateSampleSummary());
+            Assert.That(discordBtn.Visible, Is.True);
+            Assert.That(zaloBtn.Visible, Is.True);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>R23: Play on a phone hides duplicate URL text when QR code is shown (Addresses for players already lists it).</summary>
+    [Test]
+    public void PlayOnPhone_HidesDuplicateAddressWhenQrIsShown()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.Show();
+            form.SelectSection(3);
+            var homeCode = GetPrivateField<(Label Title, PictureBox Picture, Label Address)>(form, "_homeCode");
+            var showPhoneCode = typeof(HostWindowForm).GetMethod("ShowPhoneCode", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+            using var bmp = new Bitmap(4, 4);
+            using var ms = new MemoryStream();
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            var png = ms.ToArray();
+
+            showPhoneCode.Invoke(null, [homeCode, "Same Wi-Fi", "http://192.168.1.10:8080", png, "missing"]);
+            Assert.That(homeCode.Picture.Visible, Is.True);
+            Assert.That(homeCode.Address.Visible, Is.False);
+            Assert.That(homeCode.Address.Text, Is.Empty);
+
+            showPhoneCode.Invoke(null, [homeCode, "Same Wi-Fi", null, null, "Phone play is off."]);
+            Assert.That(homeCode.Picture.Visible, Is.False);
+            Assert.That(homeCode.Address.Visible, Is.True);
+            Assert.That(homeCode.Address.Text, Is.EqualTo("Phone play is off."));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     /// <summary>H1/H3/H5: header shows Admin panel, Web game and Start/Restart/Stop HNMO, sized from the real text.</summary>
     /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
     [TestCase("en")]
@@ -1785,6 +1865,7 @@ public class HostWindowFormTests
         try
         {
             form.Show();
+            form.SelectSection(3);
             form.SelectSection(HostWindowForm.SectionPlayers);
             Application.DoEvents();
 

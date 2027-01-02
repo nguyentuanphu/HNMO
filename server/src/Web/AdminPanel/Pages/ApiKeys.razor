@@ -1,6 +1,7 @@
 @page "/api-keys"
 
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @{
@@ -60,6 +61,13 @@ else
         </div>
     }
 
+    @if (this._apiKeys.Any(key => ApiKeyExpiry.EndsSoon(key, DateTime.UtcNow)))
+    {
+        <div class="alert alert-warning" role="alert" id="api-keys-end-soon">
+            <span class="oi oi-clock" aria-hidden="true"></span> @Resources.ApiKeysEndSoonHint
+        </div>
+    }
+
     <div class="table-responsive">
         <table class="table table-striped table-hover">
             <thead>
@@ -68,6 +76,7 @@ else
                 <th>@Resources.ApiKeyPrefix</th>
                 <th>@Resources.Role</th>
                 <th style="white-space: normal; min-width: 12rem;">@HNMO.Web.AdminPanel.Services.ApiKeyToolGroupResources.Caption</th>
+                <th>@Resources.ApiKeyEndCaption</th>
                 <th>@Resources.Actions</th>
             </tr>
             </thead>
@@ -88,6 +97,7 @@ else
                         <code>@apiKey.AllowedToolGroups</code>
                         <button type="button" class="btn btn-sm btn-secondary" title="@Resources.ApiKeysHintChange" @onclick="@(() => this.OnEditToolGroupsAsync(apiKey))">@HNMO.Web.Shared.Properties.Resources.Change</button>
                     </td>
+                    <td><HNMO.Web.AdminPanel.Components.ApiKeyEnd Value="@apiKey" OnChange="@(() => this.OnEditExpiryAsync(apiKey))" /></td>
                     <td>
                         <OnOffSwitch IsOn="@(!apiKey.IsDisabled)" Name="@apiKey.Name" Hint="@(apiKey.IsDisabled ? Resources.ApiKeysHintEnable : Resources.ApiKeysHintDisable)" OnChange="@(isOn => this.OnSetDisabledAsync(apiKey, !isOn))" />
                         <button type="button" class="btn btn-sm btn-danger" title="@Resources.ApiKeysHintDelete" @onclick="@(() => this.OnDeleteAsync(apiKey))">@Resources.Delete</button>
@@ -97,7 +107,7 @@ else
             @if (this._apiKeys.Count == 0)
             {
                 <tr>
-                    <td colspan="5" class="text-muted">@Resources.NoApiKeys</td>
+                    <td colspan="6" class="text-muted">@Resources.NoApiKeys</td>
                 </tr>
             }
             </tbody>

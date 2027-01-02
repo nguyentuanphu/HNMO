@@ -29,6 +29,10 @@ std::optional<std::string> ReadFileBytes(const std::filesystem::path& path)
         }
         return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
+    if (Data::SeasonData::IsHiddenByPak(path.wstring()))
+    {
+        return std::nullopt;
+    }
     // Only a regular file: on Linux a folder opens, and reading it throws.
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error))

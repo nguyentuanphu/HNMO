@@ -552,34 +552,17 @@ DWORD GetCheckSum(WORD wKey)
 {
     wKey = DecryptCheckSumKey(wKey);
 
-    constexpr const wchar_t* kCheckSumFile = L"data\\local\\Gameguard.csr";
-    HANDLE hFile =
-        CreateFile(kCheckSumFile, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-                   nullptr);
-    if (INVALID_HANDLE_VALUE == hFile)
+    // Spelled as on disk, for a file system which tells upper from lower case.
+    constexpr const wchar_t* kCheckSumFile = L"Data\\Local\\GameGuard.csr";
+    constexpr std::size_t kMaxCheckSumFileBytes = 64u * 1024u * 1024u;
+    std::vector<std::uint8_t> buffer;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(kCheckSumFile, buffer) || buffer.empty() ||
+        buffer.size() > kMaxCheckSumFileBytes)
     {
         return (0);
     }
 
-    DWORD dwSizeHigh = 0;
-    const DWORD dwSize = GetFileSize(hFile, &dwSizeHigh);
-    constexpr DWORD kMaxCheckSumFileBytes = 64u * 1024u * 1024u;
-    if (dwSize == INVALID_FILE_SIZE || dwSizeHigh != 0 || dwSize == 0 || dwSize > kMaxCheckSumFileBytes)
-    {
-        CloseHandle(hFile);
-        return (0);
-    }
-
-    std::vector<BYTE> buffer(dwSize);
-    DWORD dwNumber = 0;
-    const BOOL readOk = ReadFile(hFile, buffer.data(), dwSize, &dwNumber, nullptr);
-    CloseHandle(hFile);
-    if (!readOk || dwNumber != dwSize)
-    {
-        return (0);
-    }
-
-    return GenerateCheckSum(buffer.data(), dwSize, wKey);
+    return GenerateCheckSum(buffer.data(), static_cast<DWORD>(buffer.size()), wKey);
 }
 
 BOOL GetFileVersion(wchar_t* lpszFileName, WORD* pwVersion)

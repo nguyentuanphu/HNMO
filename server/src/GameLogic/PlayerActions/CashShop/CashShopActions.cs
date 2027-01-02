@@ -77,6 +77,16 @@ public class CashShopActions
     }
 
     /// <summary>
+    /// Determines whether players can open the cash shop in this realm at all, wherever they stand.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns><c>true</c>, if the cash shop is switched on and has a catalogue, and this isn't the Arena.</returns>
+    public static bool IsAvailableInRealm(IGameContext gameContext)
+        => !PlugIns.Arena.ArenaRules.Active
+           && gameContext.Configuration.CashShopConfiguration is not null
+           && CashShopFeaturePlugIn.GetSettings(gameContext) is not null;
+
+    /// <summary>
     /// Forgets which prices the game shows. When a character enters the world, the game loads its script again.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -608,8 +618,7 @@ public class CashShopActions
     /// </summary>
     private static bool IsAllowedToUse(Player player)
     {
-        return player.GameContext.Configuration.CashShopConfiguration is not null
-               && CashShopFeaturePlugIn.GetSettings(player.GameContext) is not null
+        return IsAvailableInRealm(player.GameContext)
                && player.PlayerState.CurrentState == PlayerState.EnteredWorld
                && player.IsAlive
                && player.IsAtSafezone();

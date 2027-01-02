@@ -1526,6 +1526,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!isDemo)
         {
             services.AddHostedService<LicencePickupService>();
+            services.AddHostedService<RemoteAdminWorker>();
         }
 
         if (!devPresetEnabled && !isDemo)

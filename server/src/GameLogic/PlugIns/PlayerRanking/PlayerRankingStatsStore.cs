@@ -96,7 +96,29 @@ public sealed class PlayerRankingStatsStore
             rec.CharacterName = display;
             rec.DefeatedPlayers = checked(rec.DefeatedPlayers + count);
             rec.LastDefeatedUtcTicks = utcNow.Ticks;
+            rec.CurrentStreak = (int)Math.Min(int.MaxValue, (long)rec.CurrentStreak + count);
+            rec.BestStreak = Math.Max(rec.BestStreak, rec.CurrentStreak);
             this.SaveDirtyLocked([key]);
+        }
+    }
+
+    /// <summary>Ends the row of defeated players of a character, because it was defeated itself. Its best row stays.</summary>
+    /// <param name="characterName">The name of the defeated character.</param>
+    public void EndStreak(string characterName)
+    {
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            return;
+        }
+
+        var key = NormalizeKey(characterName);
+        lock (this._stateStore?.SyncRoot ?? this._gate)
+        {
+            if (this._data.Characters.TryGetValue(key, out var rec) && rec.CurrentStreak != 0)
+            {
+                rec.CurrentStreak = 0;
+                this.SaveDirtyLocked([key]);
+            }
         }
     }
 
@@ -213,6 +235,8 @@ public sealed class PlayerRankingStatsStore
     {
         CharacterName = src.CharacterName,
         DefeatedPlayers = src.DefeatedPlayers,
+        CurrentStreak = src.CurrentStreak,
+        BestStreak = src.BestStreak,
         PlayMinutes = src.PlayMinutes,
         LastDefeatedUtcTicks = src.LastDefeatedUtcTicks,
         LastPlayTimeUtcTicks = src.LastPlayTimeUtcTicks,
@@ -272,6 +296,14 @@ public sealed class PlayerRankingStatsRecord
     /// <summary>Gets or sets the cumulative count of distinct player kills outside duels/events.</summary>
     [JsonPropertyName(nameof(DefeatedPlayers))]
     public int DefeatedPlayers { get; set; }
+
+    /// <summary>Gets or sets the players who were defeated since the character was defeated itself by a player.</summary>
+    [JsonPropertyName(nameof(CurrentStreak))]
+    public int CurrentStreak { get; set; }
+
+    /// <summary>Gets or sets the highest <see cref="CurrentStreak"/> so far.</summary>
+    [JsonPropertyName(nameof(BestStreak))]
+    public int BestStreak { get; set; }
 
     /// <summary>Gets or sets the cumulative active play time in minutes.</summary>
     [JsonPropertyName(nameof(PlayMinutes))]

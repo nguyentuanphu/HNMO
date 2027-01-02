@@ -225,6 +225,8 @@
 									<div id="uap-offlevel" class="hnmo-btn" data-class-disabled="!policy_flags.offlevel_allowed" data-event-click="muhelper_hnmo_action('start_offlevel')"><span class="mh-text">{{labels.offlevel_button}}</span></div>
 									<div id="uap_offlevel_hint" class="mh-text hnmo-hint">{{labels.offlevel_hint}}</div>
 									<div id="uap_offlevel_status" class="mh-text hnmo-hint">{{labels.offlevel_status}}</div>
+									<div class="hnmo-row clickable" data-class-hidden="!hnmo.allow_auto_reset" data-event-click="muhelper_hnmo_toggle('auto_reset')"><span class="mh-text hnmo-label">{{labels.uap_auto_reset}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.auto_reset"></div></div>
+									<div class="hnmo-row clickable" data-class-hidden="!hnmo.allow_afk_summary" data-event-click="muhelper_hnmo_toggle('afk_summary')"><span class="mh-text hnmo-label">{{labels.uap_afk_summary}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.afk_summary"></div></div>
 								</div>
 							</div>
 						</div>

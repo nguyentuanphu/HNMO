@@ -465,6 +465,54 @@ public sealed class WebsiteServerGuideForwardingTests
         await app.StopAsync().ConfigureAwait(false);
     }
 
+    /// <summary>The game server gives each visitor an own limit for the item trail, so it needs the visitor's address from the bridge, not from the visitor.</summary>
+    [Test]
+    public async Task ItemTrailTellsTheAddressOfTheVisitorAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options =>
+            options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); }));
+        await using var app = builder.Build();
+        app.UseRateLimiter();
+        using var handler = new AddressHandler();
+        using var upstream = new HttpClient(handler);
+        var options = new PortalOptions { ApiBaseUrl = "http://s6.invalid/" };
+        Portal.Map(app, new Portal(options, Path.GetTempPath(), upstream, NullLogger<Portal>.Instance));
+        Website.Map(app, options, new AddressClientFactory(upstream));
+        await app.StartAsync().ConfigureAwait(false);
+        using var visitor = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        visitor.DefaultRequestHeaders.Add("X-HNMO-Client-Address", "198.51.100.7");
+        foreach (var path in new[] { "/api/item-trail?realm=s6", "/website/public/item-trail?page=1" })
+        {
+            using var answer = await visitor.GetAsync(path).ConfigureAwait(false);
+            Assert.That(answer.StatusCode, Is.EqualTo(HttpStatusCode.OK), path);
+        }
+
+        Assert.That(handler.Addresses, Is.EqualTo(new[] { "127.0.0.1", "127.0.0.1" }));
+        await app.StopAsync().ConfigureAwait(false);
+    }
+
+    private sealed class AddressClientFactory(HttpClient client) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => client;
+    }
+
+    private sealed class AddressHandler : HttpMessageHandler
+    {
+        public List<string> Addresses { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/website/public/item-trail" && request.Headers.TryGetValues("X-HNMO-Client-Address", out var values))
+            {
+                this.Addresses.AddRange(values);
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
+        }
+    }
+
     private sealed class SettingsAndMountsHandler : HttpMessageHandler
     {
         public string LastMountsQuery { get; private set; } = "<unset>";

@@ -674,7 +674,9 @@ public sealed class HumanLoopAutoPlayService
         int minFreeBagSlots = 4,
         long zenReserve = 10_000,
         IHubFeatureGate? featureGate = null,
-        bool alreadyHoldingPersistenceLock = false)
+        bool alreadyHoldingPersistenceLock = false,
+        bool buyHp = true,
+        bool buyMp = true)
     {
         ArgumentNullException.ThrowIfNull(player);
 
@@ -694,12 +696,13 @@ public sealed class HumanLoopAutoPlayService
             }
 
             var backpackItems = inventory.Items
-                .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex)
+                .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex
+                    && i.ItemSlot < DataModel.InventoryConstants.FirstStoreItemSlotIndex)
                 .ToList();
             var hpCount = CountPotions(backpackItems, isHp: true);
             var mpCount = CountPotions(backpackItems, isHp: false);
-            var needsPotions = hpCount < minPotionThreshold || mpCount < minPotionThreshold;
-            var freeSlots = Math.Max(0, 64 - backpackItems.Count);
+            var needsPotions = (buyHp && hpCount < minPotionThreshold) || (buyMp && mpCount < minPotionThreshold);
+            var freeSlots = inventory.FreeSlots.Count(slot => slot < DataModel.InventoryConstants.FirstStoreItemSlotIndex);
             if (!needsPotions && freeSlots > minFreeBagSlots)
             {
                 return new RestockAndSellResult(false, 0, 0, 0, 0, false);
@@ -768,8 +771,15 @@ public sealed class HumanLoopAutoPlayService
                 if (player.OpenedNpc.Definition.MerchantStore is { } store)
                 {
                     var buyAction = new BuyNpcItemAction();
-                    hpBought = await BuyPotionsAsync(player, store, buyAction, priceCalc, isHp: true, hpCount, targetPotionCount, zenReserve).ConfigureAwait(false);
-                    mpBought = await BuyPotionsAsync(player, store, buyAction, priceCalc, isHp: false, mpCount, targetPotionCount, zenReserve).ConfigureAwait(false);
+                    if (buyHp)
+                    {
+                        hpBought = await BuyPotionsAsync(player, store, buyAction, priceCalc, isHp: true, hpCount, targetPotionCount, zenReserve).ConfigureAwait(false);
+                    }
+
+                    if (buyMp)
+                    {
+                        mpBought = await BuyPotionsAsync(player, store, buyAction, priceCalc, isHp: false, mpCount, targetPotionCount, zenReserve).ConfigureAwait(false);
+                    }
                 }
             }
             finally

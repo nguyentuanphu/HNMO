@@ -40,6 +40,9 @@ public partial class GameplayRules : ComponentBase
     private PlugInSettingsEdit? _playerRulesEdit;
     private int _respawnSeconds = PlayerRulesConfiguration.DefaultRespawnSeconds;
     private bool _dismantleCommandEnabled;
+    private bool _killStreakExperienceEnabled;
+    private bool _lowStorePriceWarningEnabled;
+    private bool _defeatCountCommandEnabled;
     private bool _eventDailyLimitEnabled;
     private int _eventDailyLimit = 6;
     private bool _allowCastleSiegeSkillsOnOrdinaryMaps;
@@ -217,6 +220,9 @@ public partial class GameplayRules : ComponentBase
         this._playerRulesEdit = PlugInSettingsEdit.Of(typeof(PlayerRulesPlugIn), saved, !exists || active, rules);
         this._respawnSeconds = rules.RespawnSeconds;
         this._dismantleCommandEnabled = rules.DismantleCommandEnabled;
+        this._killStreakExperienceEnabled = rules.KillStreakExperienceEnabled;
+        this._lowStorePriceWarningEnabled = rules.LowStorePriceWarningEnabled;
+        this._defeatCountCommandEnabled = rules.DefeatCountCommandEnabled;
         this._eventDailyLimitEnabled = rules.EventDailyLimitEnabled;
         this._eventDailyLimit = rules.EventDailyLimit;
         this._allowCastleSiegeSkillsOnOrdinaryMaps = rules.AllowCastleSiegeSkillsOnOrdinaryMaps;
@@ -227,6 +233,9 @@ public partial class GameplayRules : ComponentBase
         var rules = await this.ReadPlayerRulesAsync().ConfigureAwait(true);
         rules.RespawnSeconds = Math.Clamp(this._respawnSeconds, 1, PlayerRulesConfiguration.MaximumRespawnSeconds);
         rules.DismantleCommandEnabled = this._dismantleCommandEnabled;
+        rules.KillStreakExperienceEnabled = this._killStreakExperienceEnabled;
+        rules.LowStorePriceWarningEnabled = this._lowStorePriceWarningEnabled;
+        rules.DefeatCountCommandEnabled = this._defeatCountCommandEnabled;
         rules.EventDailyLimitEnabled = this._eventDailyLimitEnabled;
         rules.EventDailyLimit = Math.Clamp(this._eventDailyLimit, 0, 100);
         if (!HNMO.GameLogic.PlugIns.ClassicRules.Active)

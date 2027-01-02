@@ -235,6 +235,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         var ownTransaction = this._configurationEditTransaction is null;
         var transaction = this._configurationEditTransaction ?? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var committed = false;
+        var committing = false;
         object? sender = null;
         SavedChangesEventArgs? args = null;
         if (this._changeListener is { })
@@ -252,18 +253,30 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                     (NpgsqlTransaction)transaction.GetDbTransaction(),
                     origins,
                     cancellationToken).ConfigureAwait(false);
+                committing = true;
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 committed = true;
+                (this.Context as EntityDataContext)?.CoinsSaved();
                 this.Context.ChangeTracker.AcceptAllChanges();
                 if (!ownTransaction)
                 {
                     this._configurationEditTransaction = null;
                 }
             }
-            catch (Exception exception) when (IsRejectedSave(exception))
+            catch (Exception exception)
             {
-                this.LogConcurrencyConflicts(exception);
-                throw new PersistenceConflictException(exception);
+                if (!committed)
+                {
+                    (this.Context as EntityDataContext)?.CoinsNotSaved(committing ? exception : null);
+                }
+
+                if (IsRejectedSave(exception))
+                {
+                    this.LogConcurrencyConflicts(exception);
+                    throw new PersistenceConflictException(exception);
+                }
+
+                throw;
             }
             finally
             {
@@ -646,6 +659,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         }
 
         await AssetOperationTestBarrier.ReachAsync("before-write", cancellationToken).ConfigureAwait(false);
+        var committing = false;
         try
         {
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -667,10 +681,17 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             }
 
             await AssetOperationTestBarrier.ReachAsync("before-commit", cancellationToken).ConfigureAwait(false);
+            committing = true;
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             await AssetOperationTestBarrier.ReachAsync("after-commit", cancellationToken).ConfigureAwait(false);
+            context.CoinsSaved();
             context.ChangeTracker.AcceptAllChanges();
             return true;
+        }
+        catch (Exception exception)
+        {
+            context.CoinsNotSaved(committing ? exception : null);
+            throw;
         }
         finally
         {
@@ -699,7 +720,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
     }
 
     /// <summary>Marks the tracked changes as saved (an asset operation whose commit answer was lost went through).</summary>
-    internal void AcceptAllChanges() => this.Context.ChangeTracker.AcceptAllChanges();
+    internal void AcceptAllChanges()
+    {
+        this.Context.ChangeTracker.AcceptAllChanges();
+        (this.Context as EntityDataContext)?.UnansweredCoinsWereSaved();
+    }
 
     /// <summary>
     /// Releases unmanaged and - optionally - managed resources.

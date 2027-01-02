@@ -234,6 +234,10 @@ std::optional<std::string> ReadTextFile(const std::filesystem::path& path)
         }
         return text;
     }
+    if (Data::SeasonData::IsHiddenByPak(path.wstring()))
+    {
+        return std::nullopt;
+    }
     // Only a regular file: on Linux a folder opens, and reading it throws.
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error))

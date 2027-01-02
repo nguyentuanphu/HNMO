@@ -494,7 +494,8 @@ mkdir -p "$RESOURCES_DIR/Data"
 "$PYTHON_BIN" "$TOOLS_DIR/pack-client-data.py" pack \
   --client-dir "$PACK_STAGE" \
   --out-pak "$RESOURCES_DIR/Data/hnmo.pak" \
-  --out-manifest "$RESOURCES_DIR/Data/hnmo.pak.manifest.json"
+  --out-manifest "$RESOURCES_DIR/Data/hnmo.pak.manifest.json" \
+  --require-s9-interface
 
 # Copy shaders/ alongside Data/hnmo.pak inside HNMO.app/Contents/Resources/. Data_S9 is only inside hnmo.pak, as in the
 # Windows package: loose Season 9 files are refused by check-s9-leak.py.

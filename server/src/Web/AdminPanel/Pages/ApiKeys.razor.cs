@@ -96,6 +96,14 @@ public partial class ApiKeys : IAsyncDisposable
         }
     }
 
+    private async Task OnEditExpiryAsync(ApiKey apiKey)
+    {
+        if (await this.ApiKeyManagementService.EditExpiryAsync(apiKey).ConfigureAwait(true))
+        {
+            await this.ReloadAsync().ConfigureAwait(true);
+        }
+    }
+
     private async Task OnCreateNewAsync()
     {
         var createdKey = await this.ApiKeyManagementService.CreateNewInModalDialogAsync().ConfigureAwait(true);

@@ -371,6 +371,46 @@ public sealed class PublicItemTrailTests
         });
     }
 
+    /// <summary>Visitors of the website all come through the web program: each has an own limit, and nobody else can choose an address.</summary>
+    [TestCase("127.0.0.1", 200)]
+    [TestCase("203.0.113.9", 429)]
+    public async Task EachVisitorOfTheWebsiteHasAnOwnLimitAsync(string peer, int statusOfSecondVisitor)
+    {
+        await using var writer = new PublicItemTrailWriter(this._tempDir, isHubEnabled: () => true);
+        writer.SetSeasonConfig("s6", new PublicItemTrailSeasonConfig { Enabled = true });
+        var limiter = new PublicItemTrailRateLimiter();
+
+        async Task<int> AskAsync(string visitor)
+        {
+            var context = CreateHttpContext();
+            context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+            context.Request.Headers["X-HNMO-Client-Address"] = visitor;
+            await (await PublicItemTrailEndpoints.HandleGetAsync(context, writer, limiter, realm: "s6")).ExecuteAsync(context);
+            return context.Response.StatusCode;
+        }
+
+        for (var i = 0; i < PublicItemTrailEndpoints.MaxRequestsPerMinute; i++)
+        {
+            Assert.That(await AskAsync("198.51.100.1"), Is.EqualTo(200));
+        }
+
+        Assert.That(await AskAsync("198.51.100.1"), Is.EqualTo(429));
+        Assert.That(await AskAsync("198.51.100.2"), Is.EqualTo(statusOfSecondVisitor));
+    }
+
+    /// <summary>The question comes with every dropped item: the hub's policy is only read when the host switched the trail on.</summary>
+    [Test]
+    public async Task HubIsNotAskedWhileTheHostHasItOffAsync()
+    {
+        var asked = 0;
+        await using var writer = new PublicItemTrailWriter(this._tempDir, isHubEnabled: () => ++asked > 0);
+        Assert.That(writer.IsActiveForRealm("s6"), Is.False);
+        Assert.That(asked, Is.Zero);
+        writer.SetSeasonConfig("s6", new PublicItemTrailSeasonConfig { Enabled = true });
+        Assert.That(writer.IsActiveForRealm("s6"), Is.True);
+        Assert.That(asked, Is.EqualTo(1));
+    }
+
     /// <summary>Verifies all serialized DTOs have parameterless constructors and [JsonPropertyName] on every property for Obfuscar.</summary>
     [Test]
     public void SerializedDtosAreObfuscarCompatible()

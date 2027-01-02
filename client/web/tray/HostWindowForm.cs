@@ -118,6 +118,12 @@ internal sealed class HostWindowForm : Form
     private readonly Label _kpiBackupSub;
     private readonly VStack _realmsRowsPanel;
     private readonly Label _overviewEventsLabel;
+    private readonly Label _quickGuideBodyLabel;
+    private readonly Button _quickGuideBtn;
+    private readonly Button _discordBtn;
+    private readonly Button _zaloBtn;
+    private string? _discordUrl;
+    private string? _zaloUrl;
 
     // Players
     private readonly TextBox _playersSearchBox;
@@ -603,6 +609,30 @@ internal sealed class HostWindowForm : Form
         this._overviewEventsLabel = NewText("—", 9f, TextMuted);
         recentCard.AddRow(this._overviewEventsLabel);
         AddRow(overview, recentCard);
+
+        var quickHelpCard = new CardPanel();
+        quickHelpCard.AddRow(this.CardTitle("Quick help", "Trợ giúp nhanh"));
+        this._quickGuideBodyLabel = this.Hint(
+            "• Start, restart or stop HNMO and each season independently.\n• Open Web game or Admin panel above. Share LAN or Tailscale addresses in Connection for phones and friends.\n• Click Settings... to open Setup anytime.",
+            "• Bật, khởi động lại hoặc dừng HNMO và từng season độc lập.\n• Mở Game web hoặc Trang quản trị ở trên. Xem địa chỉ LAN/Tailscale trong mục Kết nối để chơi trên điện thoại.\n• Bấm Thiết lập trong Cài đặt để mở lại phần thiết lập bất kỳ lúc nào.");
+        this._quickGuideBodyLabel.Visible = false;
+        var helpButtonsRow = NewFlow();
+        this._quickGuideBtn = this.ActionButton("quick-guide", "Quick guide", "Hướng dẫn nhanh", ButtonKind.Normal);
+        this._quickGuideBtn.Click += (_, _) =>
+        {
+            this._quickGuideBodyLabel.Visible = !this._quickGuideBodyLabel.Visible;
+            this.RefitSections();
+        };
+        this._discordBtn = this.ActionButton("community-link-discord", "Discord", "Discord", ButtonKind.Normal);
+        this._discordBtn.Visible = false;
+        this._discordBtn.Click += (_, _) => this.OpenCommunityUrl(this._discordUrl, "Discord");
+        this._zaloBtn = this.ActionButton("community-link-zalo", "Zalo", "Zalo", ButtonKind.Normal);
+        this._zaloBtn.Visible = false;
+        this._zaloBtn.Click += (_, _) => this.OpenCommunityUrl(this._zaloUrl, "Zalo");
+        helpButtonsRow.Controls.AddRange([this._quickGuideBtn, this._discordBtn, this._zaloBtn]);
+        quickHelpCard.AddRow(helpButtonsRow);
+        quickHelpCard.AddRow(this._quickGuideBodyLabel);
+        AddRow(overview, quickHelpCard);
 
         // ---------- Players ----------
         var players = this.NewStack(this._sections[SectionPlayers]);
@@ -1745,7 +1775,10 @@ internal sealed class HostWindowForm : Form
     private static void ShowPhoneCode((Label Title, PictureBox Picture, Label Address) code, string title, string? url, byte[]? png, string missing)
     {
         code.Title.Text = title;
-        code.Address.Text = url ?? missing;
+        // Addresses for players above already displays Home network / Tailscale URLs; only show text here when QR is absent or unavailable.
+        var showAddressText = png is null || string.IsNullOrWhiteSpace(url);
+        code.Address.Text = showAddressText ? (url ?? missing) : string.Empty;
+        code.Address.Visible = showAddressText;
         code.Picture.Visible = png is not null;
         if (png is null || (code.Picture.Tag is byte[] shown && shown.AsSpan().SequenceEqual(png)))
         {
@@ -2005,8 +2038,33 @@ internal sealed class HostWindowForm : Form
         this.RenderPlayers();
         this.RenderBackupRows();
         this.RenderRecent();
+        this.RefreshCommunityLinks();
         this.ApplyStateTexts();
         this.RefitSections();
+    }
+
+    private void RefreshCommunityLinks()
+    {
+        var links = HostSetupFlow.ReadCommunityLinks(this.ResolveSaveDirectory());
+        this._discordUrl = links.DiscordUrl;
+        this._zaloUrl = links.ZaloUrl;
+        this._discordBtn.Visible = !string.IsNullOrWhiteSpace(this._discordUrl);
+        this._zaloBtn.Visible = !string.IsNullOrWhiteSpace(this._zaloUrl);
+    }
+
+    private string ResolveSaveDirectory() => Path.Combine(this._tray.RootDir, "save");
+
+    private void OpenCommunityUrl(string? url, string label)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        this.RunLocal(
+            "community-link-" + label.ToLowerInvariant(),
+            this.T($"Opened {label}.", $"Đã mở {label}."),
+            () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
     }
 
     private void RenderRecent()

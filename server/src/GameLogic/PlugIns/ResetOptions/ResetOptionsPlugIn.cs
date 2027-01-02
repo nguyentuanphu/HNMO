@@ -21,6 +21,7 @@ using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -401,6 +402,13 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         try
         {
             await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (PersistenceConflictException ex)
+        {
+            // E.g. the coins were spent in another season meanwhile. Each later save would be refused for the same reason, and
+            // everything the player does from now on would be lost: the character is loaded as it was before the reset.
+            player.Logger.LogWarning(ex, "Resets: the save of {Player} was refused after the reset; disconnecting without a save.", player);
+            player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
         }
         catch (Exception ex)
         {

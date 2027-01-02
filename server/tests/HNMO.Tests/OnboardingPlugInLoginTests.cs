@@ -49,6 +49,27 @@ public class OnboardingPlugInLoginTests
         Assert.That(old.Money, Is.EqualTo(oldMoney), "a character which isn't new gets nothing");
     }
 
+    /// <summary>The plug-in takes the shop step out where the cash shop is off, and has it where the shop is on.</summary>
+    /// <param name="isOpen">Whether the cash shop is on.</param>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TheShopStepFollowsTheCashShopOfTheRealmAsync([Values] bool isOpen)
+    {
+        var configuration = ZenOnlyKit();
+        configuration.Steps = [new OnboardingStep { Id = "shop", Kind = OnboardingStepKind.OpenCashShop, Target = 1 }];
+        var plugIn = new OnboardingPlugIn { Configuration = configuration };
+        var player = await CreatePlayerAsync("shop" + Guid.NewGuid().ToString("N")[..6], createdUtc: DateTime.UtcNow, level: 1).ConfigureAwait(false);
+        player.GameContext.Configuration.CashShopConfiguration = new HNMO.Persistence.BasicModel.CashShopConfiguration();
+        if (isOpen)
+        {
+            player.GameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn(), true);
+        }
+
+        await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        Assert.That(plugIn.GetEngine().CurrentStep(player.SelectedCharacter!.Id.ToString())?.Id, Is.EqualTo(isOpen ? "shop" : null));
+    }
+
     /// <summary>
     /// Starter-kit delivery completes before <see cref="OnboardingPlugIn.PlayerStateChangedAsync"/> returns, so an
     /// immediate consume after world entry never collides with starter potions on the same inventory slot.

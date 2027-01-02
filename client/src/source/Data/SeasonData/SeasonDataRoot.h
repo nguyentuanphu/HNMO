@@ -118,6 +118,13 @@ void ResetPakForTests();
 [[nodiscard]] bool IsPakActive();
 [[nodiscard]] bool PakContains(std::wstring_view path);
 [[nodiscard]] bool PakDirectoryExists(const std::filesystem::path& directory);
+// True for a loose file below Data, Data_S9, shaders or fonts of the installed game which its verified pak does
+// not hold: a leftover of an older installation, which had its data as loose files. The pak is the whole release,
+// so such a file is not read, as if it were not there. False without a pak, for a file of the pak, for a path
+// outside these folders, and for the files which stay loose beside the pak (LOOSE_FILES in
+// web/tools/hnmo/pack-client-data.py says which and why): the player's macros and texture packs, the shop scripts
+// and banners the game downloads, and a theme folder of the player's own.
+[[nodiscard]] bool IsHiddenByPak(std::wstring_view path);
 [[nodiscard]] bool ReadPakOrDiskBytes(
     std::wstring_view path,
     std::vector<uint8_t>& outBytes,

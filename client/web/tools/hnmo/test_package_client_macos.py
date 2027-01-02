@@ -57,6 +57,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         (main_macos / "Data_S9" / "Gate.bmd").write_bytes(b"s9-gate")
         (main_macos / "Data_S9" / "Interface" / "GFx" / "fonts").mkdir(parents=True)
         (main_macos / "Data_S9" / "Interface" / "GFx" / "fonts" / "fonts_eng.swf").write_bytes(b"swf")
+        (main_macos / "Data_S9" / "Interface" / "GFx" / "MainFrame.ozg").write_bytes(b"ozg")
         (main_macos / "Data_S9.same-as-Data.txt").write_text("marker\n", encoding="utf-8")
         (main_macos / "fonts" / "DejaVuSans.ttf").write_bytes(b"TTF-DUMMY")
         (main_macos / "fonts" / "DejaVuSans-LICENSE").write_text("DejaVu license\n", encoding="utf-8")

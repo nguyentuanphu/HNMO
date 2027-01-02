@@ -6,6 +6,8 @@
 #include "Data/DataHandler/ModelData/ModelFileDataHandler.h"
 #include "Data/GameData/ModelData/ModelFileSymbols.h"
 #include "Data/GameData/ModelData/ModelFiles.h"
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
 #include <atomic>
@@ -429,4 +431,28 @@ TEST_CASE("The shipped model file table reads without issues")
     INFO(Messages(files.issues));
     CHECK(files.issues.empty());
     CHECK_FALSE(files.table.empty());
+}
+
+TEST_CASE("LoadModelFiles: the installed game finds the table and its files in the pak, not on disk")
+{
+    struct ResetPak
+    {
+        ~ResetPak() { Data::SeasonData::ResetPakForTests(); }
+    } resetPak;
+    TemporaryDirectory client;
+    client.Write("Data/Monster/Monster02.glb", "left behind");
+    Data::SeasonData::SetPakForTests(Data::SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"Data/Models/ModelFiles.json", Table(R"({ "model": "MODEL_ELITE_YETI", "file": "Monster/Monster14.glb" },
+                                                  { "model": "MODEL_HOUND", "file": "Monster/Monster02.glb" })")},
+        {"Data/Monster/Monster14.glb", "glb"},
+    }));
+    Data::SeasonData::SetPakRootForTests(client.Path());
+
+    const ModelFiles files =
+        Data::Models::LoadModelFiles(DataDirectories{std::nullopt, client.Path() / "Data"});
+    INFO(Messages(files.issues));
+    REQUIRE(files.models.size() == 1);
+    CHECK(files.models[0].path == client.Path() / "Data" / "Monster/Monster14.glb");
+    REQUIRE(files.issues.size() == 1);
+    CHECK(files.issues[0].message.find("Monster02.glb is not found") != std::string::npos);
 }
