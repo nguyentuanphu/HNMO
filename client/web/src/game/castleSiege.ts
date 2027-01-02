@@ -18,6 +18,7 @@
 //   B9 01-05       a life stone being built, the castle owner's guild mark, the gatekeeper and its hunting zone
 // No DOM here: the windows are ui/castleSiegeWindows.ts.
 
+import { translate } from '../i18n.js';
 import { read } from '../net/packets.js';
 import { format, gold } from './textFormat.js';
 import type { Connection } from '../net/connection.js';
@@ -49,7 +50,7 @@ export const SiegeText = {
   AlreadyExists: 'Already exists.', JewelIsLacking: 'Jewel is lacking.', IncorrectType: 'Incorrect type.', IncorrectRequestedValue: 'Incorrect requested value.',
   NPCDoesNotExist: 'NPC does not exist.', AcquiringTaxRateInformationHasFailed: 'Acquiring tax rate information has failed',
   ChangingTaxRateInformationHasFailed: 'Changing tax rate information has failed', WithdrawalFailed: 'Withdrawal failed',
-  RequestHasFailed: 'The request has failed.', HasNotBeenConfirmedYet: 'Has not been confirmed yet.',
+  get RequestHasFailed() { return translate('The request has failed.') ?? 'The request has failed.'; }, HasNotBeenConfirmedYet: 'Has not been confirmed yet.',
   CrownSwitchHasBeenReleased: 'Crown Switch has been released!', CrownSwitchHasBeenActivated: 'Crown Switch has been activated!',
   CharacterSIs: 'Character %s is', CharacterIs: 'Character is', AlreadyPressingS: 'already pressing %s',
   SAccumulatedHourDseconds: '%s (Accumulated hour : %dseconds)', OfficialSealRegistrationWillStart: 'Official seal registration will start',

@@ -16,6 +16,7 @@
 //   C1 F7 02 / 04 / 06  Imperial Guardian: entry result, the timer, the result
 // No DOM here: the windows are ui/instanceEventWindows.ts.
 
+import { translate } from '../i18n.js';
 import { gameName } from '../gameName.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from './inventory.js';
@@ -47,12 +48,12 @@ export const T = {
   ],
   KillPointIsnTSufficient: "Kill Point isn't sufficient.",
   TheAlliesAreAdvancingOnWeAreNotFarFromTheVictoryChargeOn: 'The allies are advancing on. We are not far from the victory! Charge on!',
-  AlthoughWeHaveLostThisBattle: 'Although we have lost this battle, we will continue on until the allies win!',
-  HoorayForTheIllusionSorceryWe: 'Hooray for the Illusion Sorcery! We are almost there! Come to the frontier now!',
-  YouMustNotLoseTheTemple: 'You must not lose the temple. Let us prepare for the battle to secure this temple.',
+  get AlthoughWeHaveLostThisBattle() { return translate('Although we have lost this battle, we will continue on until the allies win!') ?? 'Although we have lost this battle, we will continue on until the allies win!'; },
+  get HoorayForTheIllusionSorceryWe() { return translate('Hooray for the Illusion Sorcery! We are almost there! Come to the frontier now!') ?? 'Hooray for the Illusion Sorcery! We are almost there! Come to the frontier now!'; },
+  get YouMustNotLoseTheTemple() { return translate('You must not lose the temple. Let us prepare for the battle to secure this temple.') ?? 'You must not lose the temple. Let us prepare for the battle to secure this temple.'; },
   KillPointDAchieved: 'Kill Point %d achieved.', NoItem: 'No item',
-  WeHaveEnteredTheHeartOf: 'We have entered the heart of the Illusion Temple. The sacred items of this temple are our ultimate goal. Move as many sacred items as you can to our storage. The brave one will certainly be compensated',
-  ListenToThisTheAlliesHave: 'Listen to this. The allies have approached the entrance of this temple. We must fight with all our might and keep the temple from them so that we may secure the sacred items as they are.',
+  get WeHaveEnteredTheHeartOf() { return translate('We have entered the heart of the Illusion Temple. The sacred items of this temple are our ultimate goal. Move as many sacred items as you can to our storage. The brave one will certainly be compensated') ?? 'We have entered the heart of the Illusion Temple. The sacred items of this temple are our ultimate goal. Move as many sacred items as you can to our storage. The brave one will certainly be compensated'; },
+  get ListenToThisTheAlliesHave() { return translate('Listen to this. The allies have approached the entrance of this temple. We must fight with all our might and keep the temple from them so that we may secure the sacred items as they are.') ?? 'Listen to this. The allies have approached the entrance of this temple. We must fight with all our might and keep the temple from them so that we may secure the sacred items as they are.'; },
   YouAreCurrentGainingTheSacredItem: 'You are current gaining the sacred item.', YouAreCurrentlyStoringTheSacredItem: 'You are currently storing the sacred item.',
   get MUAlliance() { return `${gameName()} alliance`; }, IllusionSorcery: 'Illusion Sorcery', HeroList: 'Hero List', Camp: 'Camp', Character: 'Character', Class: 'Class', EXP: 'EXP', Point: 'point',
   YouMayBeCompensatedByClickingOnTheCloseButton: 'You may be compensated by clicking on the Close button.',
@@ -74,7 +75,7 @@ export const T = {
   YouCanOnlyEnterAsAMemberOfAParty: 'You can only enter as a member of a party.', EntryTimeColon: 'Entry Time:',
   QuestItemMissing: 'Quest Item Missing', CapacityExceeded: 'Capacity Exceeded', ThereIsStillTimeRemainingInThisZone: 'There is still time remaining in this zone.',
   YouHaveFailedToConquerThe: 'You have failed to conquer the', FortressOfEmpireGuardians: 'Fortress of Empire Guardians.',
-  FortressOfEmpireGuardiansRoundD: 'Fortress of Empire Guardians Round %d', ZoneDCleared: 'Zone %d cleared', HasBeenCleared: 'has been cleared.',
+  FortressOfEmpireGuardiansRoundD: 'Fortress of Empire Guardians Round %d', get ZoneDCleared() { return translate('Zone %d cleared') ?? 'Zone %d cleared'; }, HasBeenCleared: 'has been cleared.',
   RewardedExpD: 'Rewarded Exp: %d', RoundDZoneD: 'Round %d (Zone %d)', StandbyTime: 'Standby Time', RemainingMonsters: 'Remaining Monsters',
 } as const;
 
