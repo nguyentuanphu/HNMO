@@ -419,9 +419,9 @@ bool CInGameShop::SendsRequests() const
 
 void CInGameShop::SelectZone(int index)
 {
-    if (!g_InGameShopSystem->IsRequestEventPackge() || index < 0 || index >= g_InGameShopSystem->GetSizeZones() ||
-        index == m_SelectedZone)
+    if (index < 0 || index >= g_InGameShopSystem->GetSizeZones() || index == m_SelectedZone)
         return;
+    g_InGameShopSystem->CancelEventPackageRequest();
     m_SelectedZone = index;
     g_InGameShopSystem->SelectZone(index);
     InitCategoryBtn();
@@ -430,9 +430,9 @@ void CInGameShop::SelectZone(int index)
 
 void CInGameShop::SelectCategory(int index)
 {
-    if (!g_InGameShopSystem->IsRequestEventPackge() || index < 0 ||
-        index >= g_InGameShopSystem->GetSizeCategoriesAsSelectedZone() || index == m_SelectedCategory)
+    if (index < 0 || index >= g_InGameShopSystem->GetSizeCategoriesAsSelectedZone() || index == m_SelectedCategory)
         return;
+    g_InGameShopSystem->CancelEventPackageRequest();
     m_SelectedCategory = index;
     g_InGameShopSystem->SelectCategory(index);
 }

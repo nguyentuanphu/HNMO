@@ -251,6 +251,7 @@ bool CInGameShopSystem::SelectZone(int iIndex)
 
     if (m_pCategoryList->GetValueByKey(iZoneSeqIndex, m_SelectedZone))
     {
+        CancelEventPackageRequest();
         SetCategoryName();
 
         return true;
@@ -279,9 +280,11 @@ bool CInGameShopSystem::SelectCategory(int iIndex)
             m_plistSelectPackage = &m_listEventPackage;
             SocketClient->ToGameServer()->SendCashShopEventItemListRequest(m_SelectedCategory.ProductDisplaySeq);
             m_bIsRequestEventPackage = true;
+            m_EventPackageRequestStart = std::chrono::steady_clock::now();
         }
         else
         {
+            CancelEventPackageRequest();
             m_bSelectEventCategory = false;
             m_plistSelectPackage = &m_listNormalPackage;
             SetNormalPackage();
@@ -805,15 +808,37 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
 
 bool CInGameShopSystem::IsRequestEventPackge()
 {
-    if (m_bIsRequestEventPackage == true)
+    if (m_bIsRequestEventPackage)
+    {
+        if (HasEventPackageRequestTimedOut(std::chrono::steady_clock::now()))
+        {
+            CancelEventPackageRequest();
+            return true;
+        }
         return false;
+    }
 
     return true;
 }
 
 void CInGameShopSystem::SetRequestEventPackge()
 {
+    CancelEventPackageRequest();
+}
+
+void CInGameShopSystem::CancelEventPackageRequest()
+{
     m_bIsRequestEventPackage = false;
+    m_EventPackageRequestStart = {};
+}
+
+bool CInGameShopSystem::HasEventPackageRequestTimedOut(std::chrono::steady_clock::time_point now) const
+{
+    if (!m_bIsRequestEventPackage)
+        return false;
+    if (m_EventPackageRequestStart.time_since_epoch().count() == 0)
+        return true;
+    return (now - m_EventPackageRequestStart) >= kEventPackageTimeout;
 }
 
 bool CInGameShopSystem::IsShopOpen()
