@@ -49,8 +49,36 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
     return (await res.json()) as AccountMarketResponse | { error?: string };
   };
 
+  const formatResult = (code: string | undefined): string => {
+    switch (code) {
+      case 'Success':
+      case 'Bought':
+      case 'OK':
+      case undefined:
+      case '':
+        return tx('Purchase complete! Claim your item in-game (Shift+T).', 'Mua thành công! Vào game bấm Shift+T để nhận đồ.');
+      case 'sold':
+      case 'ListingNotFound':
+        return tx('This item is no longer available.', 'Vật phẩm này không còn được bán.');
+      case 'own':
+        return tx('You cannot buy your own listing.', 'Bạn không thể mua vật phẩm do chính mình đăng.');
+      case 'NotEnoughCoins':
+        return tx('Not enough coins.', 'Không đủ coin.');
+      case 'ItemBound':
+        return tx('This item is bound now and was returned to its seller.', 'Vật phẩm đã bị khóa nên đã được trả lại người bán.');
+      case 'zenGameOnly':
+        return tx('Buy Zen listings in-game (Shift+T).', 'Vật phẩm Zen mua trong game (Shift+T).');
+      default:
+        return tx('Purchase updated. Check your escrow list (Shift+T).', 'Đã cập nhật giao dịch. Kiểm tra danh sách nhận đồ (Shift+T).');
+    }
+  };
+
   const render = (data: AccountMarketResponse, notice?: string) => {
-    if (!data.state?.enabled) {
+    const visibleListings = data.state.enabled
+      ? data.state.listings
+      : data.state.listings.filter((l) => l.isMine);
+    const hasPending = data.state.deliveries.length > 0 || data.state.pendingZen > 0;
+    if (!data.state.enabled && visibleListings.length === 0 && !hasPending) {
       container.hidden = true;
       container.replaceChildren();
       return;
@@ -77,7 +105,17 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
       container.append(escrow);
     }
 
-    for (const l of data.state.listings) {
+    if (!data.state.enabled) {
+      const closing = document.createElement('p');
+      closing.className = 'muted';
+      closing.textContent = tx(
+        'Item Market is closing — you can still cancel your listings and claim items in-game (Shift+T).',
+        'Chợ vật phẩm đang đóng — bạn vẫn có thể hủy tin đăng và nhận lại đồ trong game (Shift+T).',
+      );
+      container.append(closing);
+    }
+
+    for (const l of visibleListings) {
       const row = document.createElement('div');
       row.className = 'panel';
       row.style.display = 'flex';
@@ -119,8 +157,7 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
           try {
             const next = await post('/portal/market/buy', l.id);
             if ('state' in next) {
-              const msg = next.state ? `${next.result ?? 'OK'}` : '';
-              render(next, msg);
+              render(next, formatResult(next.result));
             } else if (next.error === 'access') {
               render(data, tx('Unlock buying in the game first (Shift+T): a one-off fee for your account on this season\'s market.', 'Hãy mở quyền mua trong game trước (Shift+T): phí một lần cho tài khoản ở chợ season này.'));
             } else if (next.error === 'test_speed') {

@@ -81,6 +81,7 @@ test('luckyNumberWidget displays the Zen fee before submitting in EN and VI (and
     await new Promise((r) => setImmediate(r));
     let tree = dom.container.textTree();
     assert.match(tree, /Fee:\s*50,000\s*Zen/);
+    assert.match(tree, /paid by the character with the most Zen/);
     assert.match(tree, /Pick number \(50,000 Zen\)/);
     assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON').length, 1, 'pick button shown with Zen fee');
     assert.equal(posted.filter((u) => u.endsWith('/pick')).length, 0, 'fee must show before picking');
@@ -90,6 +91,7 @@ test('luckyNumberWidget displays the Zen fee before submitting in EN and VI (and
     await new Promise((r) => setImmediate(r));
     tree = dom.container.textTree();
     assert.match(tree, /Phí:\s*50\.000\s*Zen/);
+    assert.match(tree, /trừ từ nhân vật có nhiều Zen nhất/);
     assert.match(tree, /Chọn số \(50\.000 Zen\)/);
     assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON').length, 1, 'pick button shown in VI with Zen fee');
 

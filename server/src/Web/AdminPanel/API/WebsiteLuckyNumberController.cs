@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -29,7 +30,8 @@ public sealed class WebsiteLuckyNumberController(
     IDataSource<GameConfiguration> gameConfigurationSource,
     ILogger<WebsiteLuckyNumberController> logger,
     ISharedPersistenceContextProvider? sharedPersistence = null,
-    ILoginServer? loginServer = null) : ControllerBase
+    ILoginServer? loginServer = null,
+    IServerProvider? serverProvider = null) : ControllerBase
 {
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> PickGates = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Gets public Daily Lucky Number rules, odds, prizes, and recent draws.</summary>
@@ -92,6 +94,16 @@ public sealed class WebsiteLuckyNumberController(
         }
 
         var cost = Math.Max(0, engine.Configuration.EntryCostZen);
+        if (cost > 0 && loginServer is null)
+        {
+            return this.StatusCode(503, new
+            {
+                error = "unavailable",
+                messageEn = "Paid website picks are unavailable right now. Please pick in the game.",
+                messageVi = "Chưa thể chọn số có phí trên website lúc này. Hãy chọn trong game.",
+            });
+        }
+
         var gate = PickGates.GetOrAdd(account.LoginName.ToUpperInvariant(), static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct).ConfigureAwait(false);
 
@@ -135,64 +147,48 @@ public sealed class WebsiteLuckyNumberController(
                 }
             }
 
-            // Re-read the account inside the lock so double-clicks and prior sessions see the latest vault Zen.
+            if (cost > 0 && await this.FindOnlinePlayerAsync(account.LoginName).ConfigureAwait(false) is not null)
+            {
+                return this.Conflict(new
+                {
+                    error = "online",
+                    messageEn = "You are in the game: pick there, or log out first.",
+                    messageVi = "Bạn đang trong game: hãy chọn trong game, hoặc thoát game trước.",
+                });
+            }
+
+            // Re-read the account inside the lock so double-clicks and prior sessions see the latest character Zen.
             using var owned = persistence.CreateNewPlayerContext(gameConfig);
             if (await WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, owned, gameConfig, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } current)
             {
                 return this.Unauthorized(new { error = "login" });
             }
 
-            var enCost = cost.ToString("N0", CultureInfo.GetCultureInfo("en-US"));
-            var viCost = cost.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"));
-            if (cost > 0)
-            {
-                var vaultMoney = current.Vault?.Money ?? 0;
-                if (current.Vault is null || vaultMoney < cost)
-                {
-                    return this.BadRequest(new
-                    {
-                        error = "not_enough_zen",
-                        messageEn = $"Not enough Zen in your vault ({enCost} Zen required).",
-                        messageVi = $"Không đủ Zen trong rương ({viCost} Zen).",
-                    });
-                }
-            }
-
             var nowUtc = DateTime.UtcNow;
-            // Validate the pick before mutating vault Zen; never charge or persist if invalid.
-            var checkOutcome = engine.CheckPick(current.LoginName, request.Number, nowUtc);
-            if (checkOutcome != LuckyNumberPickResult.Success)
+            var outcomeKey = await LuckyNumberWebsitePick.PickAsync(owned, current, engine, request.Number, nowUtc, ct).ConfigureAwait(false);
+            var (msgEn, msgVi) = FormatOutcomeKey(engine, request.Number, cost, outcomeKey);
+            if (outcomeKey == LuckyNumberWebsitePick.NotEnoughZen)
             {
-                var (errEn, errVi) = FormatPickOutcome(engine, request.Number, checkOutcome);
-                return this.Content(
-                    LuckyNumberStateWriter.WriteAccountState(engine, current.LoginName, nowUtc, LuckyNumberPlugIn.ItemNames(gameConfig), checkOutcome.ToString(), errEn, errVi),
-                    "application/json");
+                return this.BadRequest(new
+                {
+                    error = LuckyNumberWebsitePick.NotEnoughZen,
+                    messageEn = msgEn,
+                    messageVi = msgVi,
+                });
             }
 
-            if (cost > 0)
+            if (outcomeKey == LuckyNumberWebsitePick.Busy)
             {
-                current.Vault!.Money -= cost;
-                try
+                return this.StatusCode(503, new
                 {
-                    await owned.SaveChangesAsync(ct).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    current.Vault.Money += cost;
-                    logger.LogError(ex, "Lucky number website pick failed to save vault Zen deduction for {Login}.", current.LoginName);
-                    return this.StatusCode(500, new
-                    {
-                        error = "save_failed",
-                        messageEn = "Could not save your pick right now. Nothing was charged.",
-                        messageVi = "Chưa thể lưu lượt chọn lúc này. Chưa bị trừ Zen.",
-                    });
-                }
+                    error = LuckyNumberWebsitePick.Busy,
+                    messageEn = msgEn,
+                    messageVi = msgVi,
+                });
             }
 
-            var pickOutcome = engine.Pick(current.LoginName, current.LoginName, request.Number, nowUtc, "website");
-            var (okEn, okVi) = FormatPickOutcome(engine, request.Number, pickOutcome);
             return this.Content(
-                LuckyNumberStateWriter.WriteAccountState(engine, current.LoginName, nowUtc, LuckyNumberPlugIn.ItemNames(gameConfig), pickOutcome.ToString(), okEn, okVi),
+                LuckyNumberStateWriter.WriteAccountState(engine, current.LoginName, nowUtc, LuckyNumberPlugIn.ItemNames(gameConfig), outcomeKey, msgEn, msgVi),
                 "application/json");
         }
         finally
@@ -206,15 +202,42 @@ public sealed class WebsiteLuckyNumberController(
         }
     }
 
-    private static (string En, string Vi) FormatPickOutcome(LuckyNumberEngine engine, int number, LuckyNumberPickResult outcome) => outcome switch
+    private static (string En, string Vi) FormatOutcomeKey(LuckyNumberEngine engine, int number, long cost, string outcomeKey)
     {
-        LuckyNumberPickResult.Success => ($"Picked lucky number {number:00}!", $"Đã chọn số may mắn {number:00}!"),
-        LuckyNumberPickResult.OutOfRange => ($"Number must be between {engine.Configuration.MinNumber} and {engine.Configuration.MaxNumber}.", $"Số phải từ {engine.Configuration.MinNumber} đến {engine.Configuration.MaxNumber}."),
-        LuckyNumberPickResult.DailyLimitReached => ("You already reached today's pick limit.", "Bạn đã đạt giới hạn chọn số hôm nay."),
-        LuckyNumberPickResult.DuplicateNumber => ("You already picked that number for this draw.", "Bạn đã chọn số này cho kỳ quay hôm nay."),
-        LuckyNumberPickResult.AlreadyDrawn => ($"Today's number is already drawn. You can pick for tomorrow from {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}.", $"Hôm nay đã quay số rồi. Bạn chọn số cho ngày mai được từ {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}."),
-        _ => ("Daily lucky number is currently turned off.", "Tính năng Con số may mắn hiện đang tắt."),
-    };
+        var enCost = cost.ToString("N0", CultureInfo.GetCultureInfo("en-US"));
+        var viCost = cost.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"));
+        return outcomeKey switch
+        {
+            nameof(LuckyNumberPickResult.Success) => ($"Picked lucky number {number:00}!", $"Đã chọn số may mắn {number:00}!"),
+            nameof(LuckyNumberPickResult.OutOfRange) => ($"Number must be between {engine.Configuration.MinNumber} and {engine.Configuration.MaxNumber}.", $"Số phải từ {engine.Configuration.MinNumber} đến {engine.Configuration.MaxNumber}."),
+            nameof(LuckyNumberPickResult.DailyLimitReached) => ("You already reached today's pick limit.", "Bạn đã đạt giới hạn chọn số hôm nay."),
+            nameof(LuckyNumberPickResult.DuplicateNumber) => ("You already picked that number for this draw.", "Bạn đã chọn số này cho kỳ quay hôm nay."),
+            nameof(LuckyNumberPickResult.AlreadyDrawn) => ($"Today's number is already drawn. You can pick for tomorrow from {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}.", $"Hôm nay đã quay số rồi. Bạn chọn số cho ngày mai được từ {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}."),
+            LuckyNumberWebsitePick.NotEnoughZen => ($"No character has enough Zen ({enCost} Zen required, paid by the character with the most Zen).", $"Không có nhân vật nào đủ Zen (cần {viCost} Zen, trừ từ nhân vật có nhiều Zen nhất)."),
+            LuckyNumberWebsitePick.Busy => ("Could not save your pick right now. Nothing was charged.", "Chưa thể lưu lượt chọn lúc này. Chưa bị trừ Zen."),
+            _ => ("Daily lucky number is currently turned off.", "Tính năng Con số may mắn hiện đang tắt."),
+        };
+    }
+
+    private async Task<Player?> FindOnlinePlayerAsync(string login)
+    {
+        if (serverProvider is null)
+        {
+            return null;
+        }
+
+        foreach (var ctx in serverProvider.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).Distinct())
+        {
+            var players = await ctx.GetPlayersAsync().ConfigureAwait(false);
+            var hit = players.FirstOrDefault(p => string.Equals(p.Account?.LoginName, login, StringComparison.OrdinalIgnoreCase));
+            if (hit is not null)
+            {
+                return hit;
+            }
+        }
+
+        return null;
+    }
 
     private async Task<Account?> AccountAsync(GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
     {

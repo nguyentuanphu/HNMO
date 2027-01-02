@@ -27,22 +27,29 @@ export function mountLuckyNumberWidget(
       body: JSON.stringify({ loginName: creds.loginName, password: creds.password }),
     });
     if (!res.ok) {
+      if (res.status === 403) {
+        container.hidden = true;
+        container.replaceChildren();
+        return;
+      }
       container.textContent = vi ? 'Con số may mắn hiện chưa sẵn sàng.' : 'Daily Lucky Number is unavailable.';
       return;
     }
 
     const data = (await res.json()) as LuckyNumberStatePayload;
-    container.replaceChildren();
     if (!data.enabled || !data.allowWebsite) {
-      container.textContent = vi ? 'Chọn số trên website hiện đang tắt.' : 'Website lucky number picks are turned off.';
+      container.hidden = true;
+      container.replaceChildren();
       return;
     }
+    container.hidden = false;
+    container.replaceChildren();
 
     const locale = vi ? 'vi-VN' : 'en-US';
     const cost = Math.max(0, Number(data.entryCostZen ?? 0));
     const formattedCost = cost.toLocaleString(locale);
     const feeText = cost > 0
-      ? (vi ? `Phí: ${formattedCost} Zen` : `Fee: ${formattedCost} Zen`)
+      ? (vi ? `Phí: ${formattedCost} Zen (trừ từ nhân vật có nhiều Zen nhất)` : `Fee: ${formattedCost} Zen (paid by the character with the most Zen)`)
       : (vi ? 'Miễn phí' : 'Free');
 
     const heading = document.createElement('h3');
