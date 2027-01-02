@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 /// <remarks>
 /// It begins to act one move delay after it appeared, unless something else is set. Don't let it appear twice at the same time.
 /// Unconfirmed: a frozen monster doesn't walk, but attacks; stunned or asleep it does nothing.
-/// Not here yet: its health doesn't regenerate, and a summoned one doesn't follow its owner.
+/// Out-of-combat health regenerates after the leash-heal cooldown (including while sleeping), and summoned monsters follow their owner.
 /// </remarks>
 public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWalkerSubject
 {

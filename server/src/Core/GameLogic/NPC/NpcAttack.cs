@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 /// <remarks>
 /// Unconfirmed: distances are rounded down, so that a diagonal neighbour is at distance 1. The skill of an attacker without a skill factor
 /// of its own doesn't change the damage; by the formula alone, all these monsters would do none.
-/// Not here yet: the effects of the attack skill, and the settings of the host which change damage.
+/// Skill effects are applied via <see cref="SkillEffects"/> and host damage modifiers via <see cref="PlugIns.CombatDamageLimitsPlugIn"/>.
 /// </remarks>
 internal static class NpcAttack
 {

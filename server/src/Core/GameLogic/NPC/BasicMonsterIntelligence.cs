@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.NPC;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
@@ -29,6 +30,9 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <summary>Sleep interval used when no player observer sees the monster and it has no target.</summary>
     public static readonly TimeSpan IdleSleepDelay = TimeSpan.FromSeconds(5);
 
+    /// <summary>Maximum distance a summoned monster stays from its owner before stepping closer.</summary>
+    private const int FollowOwnerDistance = 3;
+
     /// <summary>How much further than it sees a monster follows its target.</summary>
     private const int FollowMargin = 2;
 
@@ -44,6 +48,9 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
     /// <summary>Gets a value indicating whether it also walks into a safezone.</summary>
     protected virtual bool WalksInSafezone => false;
+
+    /// <summary>Gets a value indicating whether the monster sleeps while no observer sees it.</summary>
+    protected virtual bool SleepsWithoutObservers => monster.SummonedBy is null;
 
     /// <summary>Gets the monster.</summary>
     protected Monster Monster => monster;
@@ -70,13 +77,22 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
         if (this.SelectTarget() is not { } target)
         {
-            if (!monster.HasObservers)
+            this.TryRegenerateHealth();
+
+            if (this.SleepsWithoutObservers && !monster.HasObservers)
             {
                 Volatile.Write(ref this._isSleeping, 1);
                 return IdleSleepDelay;
             }
 
             Volatile.Write(ref this._isSleeping, 0);
+            if (monster.SummonedBy is ILocateable owner
+                && owner.CurrentMap == monster.CurrentMap
+                && !NpcAttack.IsInRange(monster.Position, owner.Position, FollowOwnerDistance))
+            {
+                return await this.StepTowardsAsync(owner.Position, isLong: true).ConfigureAwait(false);
+            }
+
             return await this.ActWithoutTargetAsync().ConfigureAwait(false);
         }
 
@@ -282,6 +298,37 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             || monster.Clock.UtcNow.ToUniversalTime() - new DateTime(lastHitTicks, DateTimeKind.Utc) >= LeashHealCooldown;
         healOnLeash = rules.HealToFullOnLeash && healCooldownElapsed;
         return true;
+    }
+
+    private void TryRegenerateHealth()
+    {
+        if (!monster.IsAlive)
+        {
+            return;
+        }
+
+        var maxHealth = (int)monster.Attributes[Stats.MaximumHealth];
+        var currentHealth = monster.CurrentHealth;
+        if (maxHealth <= 0 || currentHealth <= 0 || currentHealth >= maxHealth)
+        {
+            return;
+        }
+
+        var lastHitTicks = Interlocked.Read(ref this._lastPlayerHitUtcTicks);
+        if (lastHitTicks >= 0
+            && monster.Clock.UtcNow.ToUniversalTime() - new DateTime(lastHitTicks, DateTimeKind.Utc) < LeashHealCooldown)
+        {
+            return;
+        }
+
+        var rate = monster.Attributes[Stats.HealthRecoveryMultiplier];
+        if (rate <= 0f)
+        {
+            rate = 0.1f;
+        }
+
+        var amount = Math.Max(1, (int)Math.Ceiling(maxHealth * rate));
+        monster.Heal((uint)Math.Min(amount, maxHealth - currentHealth));
     }
 
     private sealed record Goal(IAttackable Target, bool IsProvoked);

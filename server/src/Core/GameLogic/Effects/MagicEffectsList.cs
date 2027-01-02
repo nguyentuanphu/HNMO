@@ -19,8 +19,8 @@ using Microsoft.Extensions.Logging;
 /// ended; the sub type of an effect has no meaning; whoever has an effect always sees it, others only if its definition says so;
 /// the dead take no new effects; when an effect on the maximum of health ends, the health stays as it is.
 /// <para>
-/// Whoever leaves the map keeps its effects until their time is over. Not here yet: those who come later don't get to know which
-/// effects are active, but they are told when one ends. The caller must not begin an effect of less than a second (gamelogic-core 5.5).
+/// Whoever leaves the map keeps its effects until their time is over. Observers who come into view later receive all active visible
+/// effects and are also told when one ends. The caller must not begin an effect of less than a second (gamelogic-core 5.5).
 /// </para>
 /// </remarks>
 /// <param name="owner">Who has the effects.</param>

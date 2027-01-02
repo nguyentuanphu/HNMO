@@ -43,11 +43,35 @@ internal static class ScopeViews
         if (current.OfType<Player>().ToList() is { Count: > 0 } players)
         {
             await observer.ShowAsync<INewPlayersInScopePlugIn>(x => x.NewPlayersInScopeAsync(players, isNew)).ConfigureAwait(false);
+            foreach (var player in players)
+            {
+                if (player == observer)
+                {
+                    continue;
+                }
+
+                foreach (var effect in player.MagicEffectList.VisibleEffects)
+                {
+                    await observer.ShowAsync<IActivateMagicEffectPlugIn>(x => x.ActivateMagicEffectAsync(effect, player)).ConfigureAwait(false);
+                }
+            }
         }
 
         if (current.OfType<NonPlayerCharacter>().ToList() is { Count: > 0 } npcs)
         {
             await observer.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync(npcs, isNew)).ConfigureAwait(false);
+            foreach (var npc in npcs)
+            {
+                if (npc is not AttackableNpcBase attackable)
+                {
+                    continue;
+                }
+
+                foreach (var effect in attackable.MagicEffectList.VisibleEffects)
+                {
+                    await observer.ShowAsync<IActivateMagicEffectPlugIn>(x => x.ActivateMagicEffectAsync(effect, attackable)).ConfigureAwait(false);
+                }
+            }
         }
 
         if (current.OfType<DroppedItem>().ToList() is { Count: > 0 } items)

@@ -16,6 +16,9 @@ public sealed class SummonedMonsterIntelligence(Monster monster, Player owner) :
     protected override bool WalksInSafezone => true;
 
     /// <inheritdoc />
+    protected override bool SleepsWithoutObservers => false;
+
+    /// <inheritdoc />
     protected override async ValueTask<TimeSpan> ActWithoutTargetAsync()
     {
         var target = owner.Position;
