@@ -19,6 +19,8 @@
     position: absolute;
     left: 6px;
     --flow-w: 178px;
+    overflow: hidden;
+    overflow-y: auto;
 }
 .entry-lines {
     top: 55px;

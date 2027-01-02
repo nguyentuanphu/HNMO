@@ -30,7 +30,11 @@
 
 /* The panes: the description across the window inside its frame, the bands in 0.97's 140-wide
    column at x 25 (the pane 150 wide, its scrollbar outside the plates). */
-.entry-lines, .entry-buttons { position: absolute; }
+.entry-lines, .entry-buttons {
+    position: absolute;
+    overflow: hidden;
+    overflow-y: auto;
+}
 .entry-lines {
     left: 12px;
     --flow-w: 166px;
