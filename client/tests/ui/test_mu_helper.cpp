@@ -993,3 +993,85 @@ TEST_CASE("HnmoAutoPlayState SetStatSplit validates sum==100 and SetAutoResetSto
     CHECK(state.Prefs().autoResetStopAt == 25);
     state.ResetPrefsForTesting();
 }
+
+TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and omitted townTrip [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefsForTesting();
+    state.ResetSettingsToDefaults();
+
+    auto makePrefsResponse = [](const std::string& json) {
+        std::vector<std::uint8_t> pkt(5 + json.size(), 0);
+        pkt[0] = 0xC2;
+        pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+        pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+        pkt[3] = 0xF5;
+        pkt[4] = 0x85;
+        std::copy(json.begin(), json.end(), pkt.begin() + 5);
+        return pkt;
+    };
+
+    auto& s = state.Settings();
+    s.retreatHpPercent = 99;
+    s.autoReturnAfterDeath = true;
+    s.returnWhenOutOfPotions = false;
+    s.returnWhenBagFull = true;
+    s.sellJunk = false;
+    s.stopAfterMinutes = 2000;
+    s.autoDepositJewels = true;
+    s.useSdPotion = true;
+
+    const auto save = state.BuildPrefsSavePacket();
+    REQUIRE(save.size() > 5);
+    CHECK(save[0] == 0xC2);
+    CHECK(save[3] == 0xF5);
+    CHECK(save[4] == 0x84);
+    const std::string saveBody(reinterpret_cast<const char*>(save.data() + 5), save.size() - 5);
+    CHECK(saveBody.find("\"retreatBelowHpPercent\":95") != std::string::npos);
+    CHECK(saveBody.find("\"returnAfterDeath\":true") != std::string::npos);
+    CHECK(saveBody.find("\"townTripForPotionsAndRepair\":true") != std::string::npos);
+    CHECK(saveBody.find("\"autoStopMinutes\":1440") != std::string::npos);
+    CHECK(saveBody.find("\"jewelsToVault\":true") != std::string::npos);
+    CHECK(saveBody.find("\"useSdPotion\":true") != std::string::npos);
+
+    // Echoed response with townTripForPotionsAndRepair=false clears all three town-trip flags and clamps ints.
+    const auto cleared = makePrefsResponse(
+        R"({"ok":true,"retreatBelowHpPercent":-5,"returnAfterDeath":false,"townTripForPotionsAndRepair":false,"autoStopMinutes":9999,"jewelsToVault":false,"useSdPotion":false})");
+    REQUIRE(state.HandlePrefsPacket(cleared.data(), cleared.size()));
+    CHECK(s.retreatHpPercent == 0);
+    CHECK_FALSE(s.autoReturnAfterDeath);
+    CHECK_FALSE(s.returnWhenOutOfPotions);
+    CHECK_FALSE(s.returnWhenBagFull);
+    CHECK_FALSE(s.sellJunk);
+    CHECK(s.stopAfterMinutes == 1440);
+    CHECK_FALSE(s.autoDepositJewels);
+    CHECK_FALSE(s.useSdPotion);
+
+    // townTripForPotionsAndRepair=true when all three are false enables returnWhenOutOfPotions.
+    const auto enabled = makePrefsResponse(R"({"ok":true,"townTripForPotionsAndRepair":true})");
+    REQUIRE(state.HandlePrefsPacket(enabled.data(), enabled.size()));
+    CHECK(s.returnWhenOutOfPotions);
+    CHECK_FALSE(s.returnWhenBagFull);
+    CHECK_FALSE(s.sellJunk);
+
+    // townTripForPotionsAndRepair=true preserves an already-enabled combination without forcing returnWhenOutOfPotions.
+    s.returnWhenOutOfPotions = false;
+    s.returnWhenBagFull = false;
+    s.sellJunk = true;
+    REQUIRE(state.HandlePrefsPacket(enabled.data(), enabled.size()));
+    CHECK_FALSE(s.returnWhenOutOfPotions);
+    CHECK_FALSE(s.returnWhenBagFull);
+    CHECK(s.sellJunk);
+
+    // Omitted townTripForPotionsAndRepair preserves existing host values.
+    const auto omitted = makePrefsResponse(R"({"ok":true,"retreatBelowHpPercent":30,"autoStopMinutes":120})");
+    REQUIRE(state.HandlePrefsPacket(omitted.data(), omitted.size()));
+    CHECK(s.retreatHpPercent == 30);
+    CHECK(s.stopAfterMinutes == 120);
+    CHECK_FALSE(s.returnWhenOutOfPotions);
+    CHECK_FALSE(s.returnWhenBagFull);
+    CHECK(s.sellJunk);
+
+    state.ResetSettingsToDefaults();
+    state.ResetPrefsForTesting();
+}

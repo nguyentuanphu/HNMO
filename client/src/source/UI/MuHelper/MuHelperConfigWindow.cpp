@@ -455,14 +455,15 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
     const auto& pol = state.Policy();
     auto& s = state.Settings();
     auto flip = [](bool& value) { value = !value; };
+    bool sendPrefs = false;
 
     if (key == "use_mana" && pol.enabled && pol.manaSdPotions.allowed) flip(s.useManaPotion);
-    else if (key == "use_sd" && pol.enabled && pol.manaSdPotions.allowed) flip(s.useSdPotion);
-    else if (key == "return_out_potions" && pol.enabled && pol.extrasTown.allowed) flip(s.returnWhenOutOfPotions);
-    else if (key == "auto_deposit_jewels" && pol.enabled && pol.jewelDeposit.allowed) flip(s.autoDepositJewels);
+    else if (key == "use_sd" && pol.enabled && pol.manaSdPotions.allowed) { flip(s.useSdPotion); sendPrefs = true; }
+    else if (key == "return_out_potions" && pol.enabled && pol.extrasTown.allowed) { flip(s.returnWhenOutOfPotions); sendPrefs = true; }
+    else if (key == "auto_deposit_jewels" && pol.enabled && pol.jewelDeposit.allowed) { flip(s.autoDepositJewels); sendPrefs = true; }
     else if (key == "prioritize_rare" && pol.enabled && pol.targetPriority.allowed) flip(s.prioritizeRareDrops);
-    else if (key == "return_bag_full" && pol.enabled && pol.extrasTown.allowed) flip(s.returnWhenBagFull);
-    else if (key == "sell_junk" && pol.enabled && pol.extrasTown.allowed) flip(s.sellJunk);
+    else if (key == "return_bag_full" && pol.enabled && pol.extrasTown.allowed) { flip(s.returnWhenBagFull); sendPrefs = true; }
+    else if (key == "sell_junk" && pol.enabled && pol.extrasTown.allowed) { flip(s.sellJunk); sendPrefs = true; }
     else if (key == "town_trip_auto" && pol.enabled && pol.extrasTown.allowed)
     {
         // Combined town-trip switch wired to the existing town trip settings (no second trip loop).
@@ -471,10 +472,11 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
         s.returnWhenOutOfPotions = next;
         s.sellJunk = next;
         UI::MuHelper::StagedConfig().bRepairItem = next;
+        sendPrefs = true;
     }
     else if (key == "boss_focus" && pol.enabled && pol.bossFocus.allowed) flip(s.bossFocus);
     else if (key == "sparkle_guide" && pol.enabled && pol.sparkleGuide.allowed) flip(s.sparkleGuide);
-    else if (key == "auto_return_death" && pol.enabled && pol.survival.allowed) flip(s.autoReturnAfterDeath);
+    else if (key == "auto_return_death" && pol.enabled && pol.survival.allowed) { flip(s.autoReturnAfterDeath); sendPrefs = true; }
     else if (key == "alert_death") flip(s.alertOnDeath);
     else if (key == "alert_bag_full") flip(s.alertOnBagFull);
     else if (key == "patrol_enabled" && pol.enabled && pol.patrol.allowed) flip(s.patrolEnabled);
@@ -531,6 +533,13 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
             if (!savePkt.empty())
                 SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
         }
+    }
+
+    if (sendPrefs && SocketClient != nullptr)
+    {
+        const auto savePkt = state.BuildPrefsSavePacket();
+        if (!savePkt.empty())
+            SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
     }
 }
 
@@ -1079,6 +1088,8 @@ void CMuHelperConfigWindow::SaveConfig()
     c.iBuffCastInterval = std::max(0, parse(model.buffInterval));
 
     auto& hs = MUHelper::HnmoState().Settings();
+    const int prevStopAfterMinutes = hs.stopAfterMinutes;
+    const int prevRetreatHpPercent = hs.retreatHpPercent;
     hs.potionsToBuy = std::clamp(parse(model.hnmo.potionsToBuy), 0, 999);
     hs.stopAfterMinutes = std::clamp(parse(model.hnmo.stopAfterMinutes), 0, 10080);
     hs.manaThreshold = std::clamp(parse(model.hnmo.manaThreshold), 0, 100);
@@ -1088,7 +1099,7 @@ void CMuHelperConfigWindow::SaveConfig()
     hs.patrolIdleSeconds = std::clamp(parse(model.hnmo.patrolIdleSeconds), 0, 3600);
     {
         auto& hnmoState = MUHelper::HnmoState();
-        bool prefsDirty = false;
+        bool prefsDirty = (hs.stopAfterMinutes != prevStopAfterMinutes || hs.retreatHpPercent != prevRetreatHpPercent);
         const int stopAt = std::clamp(parse(model.hnmo.autoResetStopAt), 0, 999999);
         if (hnmoState.Prefs().allowAutoReset && stopAt != hnmoState.Prefs().autoResetStopAt)
         {

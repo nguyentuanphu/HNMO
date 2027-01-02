@@ -147,6 +147,31 @@ namespace MUHelper
         next.autoMapProgression = boolOr("autoMapProgression", base.autoMapProgression);
         next.autoJoinEvents = boolOr("autoJoinEvents", base.autoJoinEvents);
 
+        if (parsed.contains("retreatBelowHpPercent") && parsed["retreatBelowHpPercent"].is_number_integer())
+            m_settings.retreatHpPercent = std::clamp(parsed["retreatBelowHpPercent"].get<int>(), 0, 95);
+        if (parsed.contains("returnAfterDeath") && parsed["returnAfterDeath"].is_boolean())
+            m_settings.autoReturnAfterDeath = parsed["returnAfterDeath"].get<bool>();
+        if (parsed.contains("townTripForPotionsAndRepair") && parsed["townTripForPotionsAndRepair"].is_boolean())
+        {
+            const bool townTrip = parsed["townTripForPotionsAndRepair"].get<bool>();
+            if (!townTrip)
+            {
+                m_settings.returnWhenOutOfPotions = false;
+                m_settings.returnWhenBagFull = false;
+                m_settings.sellJunk = false;
+            }
+            else if (!m_settings.returnWhenOutOfPotions && !m_settings.returnWhenBagFull && !m_settings.sellJunk)
+            {
+                m_settings.returnWhenOutOfPotions = true;
+            }
+        }
+        if (parsed.contains("autoStopMinutes") && parsed["autoStopMinutes"].is_number_integer())
+            m_settings.stopAfterMinutes = std::clamp(parsed["autoStopMinutes"].get<int>(), 0, 1440);
+        if (parsed.contains("jewelsToVault") && parsed["jewelsToVault"].is_boolean())
+            m_settings.autoDepositJewels = parsed["jewelsToVault"].get<bool>();
+        if (parsed.contains("useSdPotion") && parsed["useSdPotion"].is_boolean())
+            m_settings.useSdPotion = parsed["useSdPotion"].get<bool>();
+
         m_confirmedPrefs = next;
         m_prefs = next;
         if (!ok)
@@ -180,6 +205,12 @@ namespace MUHelper
             {"antiPkRetreat", m_prefs.antiPkRetreat},
             {"autoMapProgression", m_prefs.autoMapProgression},
             {"autoJoinEvents", m_prefs.autoJoinEvents},
+            {"retreatBelowHpPercent", std::clamp(m_settings.retreatHpPercent, 0, 95)},
+            {"returnAfterDeath", m_settings.autoReturnAfterDeath},
+            {"townTripForPotionsAndRepair", m_settings.returnWhenOutOfPotions || m_settings.returnWhenBagFull || m_settings.sellJunk},
+            {"autoStopMinutes", std::clamp(m_settings.stopAfterMinutes, 0, 1440)},
+            {"jewelsToVault", m_settings.autoDepositJewels},
+            {"useSdPotion", m_settings.useSdPotion},
         });
     }
 
