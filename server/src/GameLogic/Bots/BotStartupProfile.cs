@@ -190,7 +190,7 @@ internal abstract class BotStartupProfile
     /// <param name="resetsEnabled">Whether the reset feature is enabled on this season.</param>
     /// <returns>The seeded reset count.</returns>
     public virtual int GetSeededResets(int? maxSeasonResets, bool resetsEnabled)
-        => resetsEnabled && maxSeasonResets is > 0 limit ? this.GetSeededResets(limit) : 0;
+        => resetsEnabled && maxSeasonResets is { } limit && limit > 0 ? this.GetSeededResets(limit) : 0;
 
     /// <summary>
     /// Decorates a base startup profile with explicit level and/or reset ranges from <see cref="BotConfiguration"/>.

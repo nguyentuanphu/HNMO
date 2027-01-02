@@ -443,7 +443,7 @@ public class BotConfiguration
             return (0, 0);
         }
 
-        if (maxSeasonResets is > 0 limit)
+        if (maxSeasonResets is { } limit && limit > 0)
         {
             var min = Math.Clamp(this.MinResets ?? 0, 0, limit);
             var max = Math.Clamp(this.MaxResets ?? limit, 0, limit);
