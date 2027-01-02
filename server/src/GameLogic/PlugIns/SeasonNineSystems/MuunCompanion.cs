@@ -139,12 +139,6 @@ public sealed partial class MuunCompanion
         await this.SendStateAsync(player, true, "Unequipped", "Your Muun rests in your bag.", "Muun đã về túi đồ.").ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Evolves the active Muun at its highest level with one Evolution Stone from the bag: both are taken and the evolved
-    /// Muun takes its place, in one save.
-    /// </summary>
-    /// <param name="player">The player.</param>
-    /// <returns>A task.</returns>
     private async ValueTask<bool> RefuseIfWindowOpenAsync(Player player)
     {
         if (player.IsEveryItemStored)
@@ -161,6 +155,12 @@ public sealed partial class MuunCompanion
         return true;
     }
 
+    /// <summary>
+    /// Evolves the active Muun at its highest level with one Evolution Stone from the bag: both are taken and the evolved
+    /// Muun takes its place, in one save.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>A task.</returns>
     public async ValueTask EvolveAsync(Player player)
     {
         if (!await this.EnsureOnAsync(player).ConfigureAwait(false)

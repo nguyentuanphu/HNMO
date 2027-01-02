@@ -72,7 +72,7 @@ public class OpenWindowSaveGuardTests
         };
 
         var vaultBefore = player.Account!.Vault;
-        var (ok, message) = await plugIn.SwitchVaultAsync(player, 2).ConfigureAwait(false);
+        var (ok, message) = await plugIn.SwitchVaultAsync(player, 1).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
@@ -83,31 +83,73 @@ public class OpenWindowSaveGuardTests
     }
 
     [Test]
+    public async Task ItemStackUnlock_VietnamesePlayer_ReceivesVietnameseRefusalAsync()
+    {
+        var player = await CreatePlayerWithTempMixItemAsync().ConfigureAwait(false);
+        player.Culture = new System.Globalization.CultureInfo("vi-VN");
+        var plugIn = new ItemStackPlugIn();
+        plugIn.Configuration = new ItemStackConfiguration
+        {
+            Enabled = true,
+            Kinds = [new ItemStackKind { Key = "bless", Free = false, UnlockPrice = 100 }],
+        };
+
+        var (ok, message) = await plugIn.UnlockAsync(player, "bless").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok, Is.False);
+            Assert.That(message, Is.EqualTo("Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước."));
+        });
+    }
+
+    [Test]
     public async Task MuunOperations_RefuseWhenMixOrTradeWindowOpenAsync()
     {
         var player = await CreatePlayerWithTempMixItemAsync().ConfigureAwait(false);
         var muunPlugIn = new HNMO.GameLogic.PlugIns.SeasonNineSystems.SeasonNineSystemsPlugIn
         {
             Configuration = new HNMO.GameLogic.PlugIns.SeasonNineSystems.SeasonNineSystemsConfiguration { Enabled = true },
+            IsSeasonNineRealm = () => true,
         };
         var companion = new HNMO.GameLogic.PlugIns.SeasonNineSystems.MuunCompanion(muunPlugIn);
+        var sentPayloads = new System.Collections.Generic.List<string>();
+        var muunView = Moq.Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.PlugIns.SeasonNineSystems.IHnmoMuunViewPlugIn>()!);
+        muunView.Setup(v => v.ShowMuunAsync(Moq.It.IsAny<string>(), Moq.It.IsAny<bool>()))
+            .Callback<string, bool>((json, _) => sentPayloads.Add(json))
+            .Returns(ValueTask.CompletedTask);
 
+        var bagBefore = player.Inventory!.Items.Count();
+        var zenBefore = player.Money;
+
+        // 1. Mix window open (TemporaryStorage holds an item).
         Assert.That(player.IsEveryItemStored, Is.False);
         await companion.EvolveAsync(player).ConfigureAwait(false);
         await companion.ConvertAsync(player, 12).ConfigureAwait(false);
         await companion.LevelUpAsync(player).ConfigureAwait(false);
         await companion.FeedDuplicateAsync(player, 12).ConfigureAwait(false);
         await companion.ExchangeAsync(player, 0).ConfigureAwait(false);
+        Assert.That(sentPayloads, Has.Count.EqualTo(5));
+        Assert.That(sentPayloads.All(p => p.Contains("\"result\":\"WindowOpen\"")), Is.True, "All 5 Muun ops must reply WindowOpen while mix window holds items.");
 
-        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
-        await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
-        await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+        // 2. Trade window open.
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false), Is.True);
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false), Is.True);
         Assert.That(player.IsEveryItemStored, Is.False);
 
+        sentPayloads.Clear();
         await companion.EvolveAsync(player).ConfigureAwait(false);
         await companion.ConvertAsync(player, 12).ConfigureAwait(false);
         await companion.LevelUpAsync(player).ConfigureAwait(false);
         await companion.FeedDuplicateAsync(player, 12).ConfigureAwait(false);
         await companion.ExchangeAsync(player, 0).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sentPayloads, Has.Count.EqualTo(5));
+            Assert.That(sentPayloads.All(p => p.Contains("\"result\":\"WindowOpen\"")), Is.True, "All 5 Muun ops must reply WindowOpen while trade window is open.");
+            Assert.That(player.Inventory.Items.Count(), Is.EqualTo(bagBefore));
+            Assert.That(player.Money, Is.EqualTo(zenBefore));
+        });
     }
 }
