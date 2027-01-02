@@ -59,16 +59,20 @@ public class LetterSendAction
         {
             using (var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration))
             {
+                var maximumLetters = player.GameContext.Configuration.MaximumLetters;
                 var receiverAccount = await context.GetAccountByCharacterNameAsync(receiver).ConfigureAwait(false);
                 if (receiverAccount?.IsBot == true)
                 {
-                    await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.MailboxFull, letterId)).ConfigureAwait(false);
-                    _ = Bots.BotReplies.DeclineAsync(player, player.GameContext.GetPlayerByCharacterName(receiver) ?? PlugIns.Chat.OnlineCharacters.Get(receiver), Bots.BotReplies.Topic.Letter);
-                    return;
+                    // Accept letters to bots and keep them unread, capped so mailboxes cannot grow unbounded.
+                    const int botMaximumLetters = 10;
+                    var botLimit = maximumLetters > 0 ? Math.Min(maximumLetters, botMaximumLetters) : botMaximumLetters;
+                    if (await context.GetLetterCountAsync(receiver).ConfigureAwait(false) >= botLimit)
+                    {
+                        await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.MailboxFull, letterId)).ConfigureAwait(false);
+                        return;
+                    }
                 }
-
-                var maximumLetters = player.GameContext.Configuration.MaximumLetters;
-                if (maximumLetters > 0 && await context.GetLetterCountAsync(receiver).ConfigureAwait(false) >= maximumLetters)
+                else if (maximumLetters > 0 && await context.GetLetterCountAsync(receiver).ConfigureAwait(false) >= maximumLetters)
                 {
                     // The mailbox holds as many letters as the client shows (classic: 50); more would only pile up.
                     await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.MailboxFull, letterId)).ConfigureAwait(false);

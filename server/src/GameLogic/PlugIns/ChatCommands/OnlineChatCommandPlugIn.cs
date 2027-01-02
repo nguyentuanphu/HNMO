@@ -31,8 +31,14 @@ public class OnlineChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandArg
     {
         var totalCharactersCount = 0;
         var totalGameMastersCount = 0;
+        var includeBots = Bots.BotFairnessRules.ShouldIncludeBotsInLoadIndicators(gameMasterPlayer.GameContext);
         await gameMasterPlayer.GameContext.ForEachPlayerAsync(player =>
         {
+            if (!includeBots && Bots.BotFairnessRules.IsBot(player))
+            {
+                return Task.CompletedTask;
+            }
+
             switch (player.SelectedCharacter?.CharacterStatus)
             {
                 case CharacterStatus.Normal:
