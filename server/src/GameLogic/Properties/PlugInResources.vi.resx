@@ -1027,10 +1027,10 @@
     <value>Xử lý lệnh chat '/showids'.</value>
   </data>
   <data name="MuHelperConfiguration_Enabled_Name" xml:space="preserve">
-    <value>Bật MU Helper</value>
+    <value>Bật Tự động chơi</value>
   </data>
   <data name="MuHelperConfiguration_Enabled_Description" xml:space="preserve">
-    <value>Cho phép người chơi sử dụng MU Helper.</value>
+    <value>Cho phép người chơi sử dụng Tự động chơi.</value>
   </data>
   <data name="MuHelperConfiguration_CostPerStage_Name" xml:space="preserve">
     <value>Phí mỗi giai đoạn</value>
@@ -1420,7 +1420,7 @@
     <value>Lệnh luyện cấp offline</value>
   </data>
   <data name="OfflineLevelingChatCommandPlugIn_Description" xml:space="preserve">
-    <value>Cho phép người chơi luyện cấp offline bằng /offlevel. Nhân vật ở lại trong game sau khi client ngắt kết nối và dừng khi người chơi đăng nhập lại.</value>
+    <value>Cho phép người chơi tiếp tục Tự động chơi khi đã thoát game bằng /offlevel. Nhân vật ở lại trong game sau khi client ngắt kết nối và dừng khi người chơi đăng nhập lại.</value>
   </data>
   <data name="PartyAutoRejoinPlugIn_Name" xml:space="preserve">
     <value>Tự vào lại tổ đội</value>
