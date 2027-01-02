@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Vault;
 using HNMO.GameLogic.Views.Vault;
@@ -55,11 +56,10 @@ internal sealed class VaultSaveOrderPostgreSqlTests : PlayerPostgreSqlTestBase
         OpenVaultInMemory(player);
 
         var updates = new List<bool>();
-        var viewMock = new Mock<IUpdateVaultMoneyPlugIn>();
+        var viewMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateVaultMoneyPlugIn>()!);
         viewMock.Setup(v => v.UpdateVaultMoneyAsync(It.IsAny<bool>()))
             .Callback<bool>(ok => updates.Add(ok))
             .Returns(ValueTask.CompletedTask);
-        ((MockViewPlugInContainer)player.ViewPlugIns).RegisterPlugIn<IUpdateVaultMoneyPlugIn>(viewMock.Object);
 
         var handler = new VaultMoneyHandlerPlugIn();
 
@@ -126,20 +126,19 @@ internal sealed class VaultSaveOrderPostgreSqlTests : PlayerPostgreSqlTestBase
 
         // Simulate post-mix state: BackupInventory is already null, but the result item still sits in TemporaryStorage.
         Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false), Is.True);
+        Assert.That(player.TemporaryStorage, Is.Not.Null);
         var tempItem = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
         tempItem.Definition = this.Configuration.Items.First(i => i.Group == 14 && i.Number == 13);
         tempItem.Durability = 1;
-        player.TemporaryStorage = new Storage(32, new HNMO.Persistence.BasicModel.ItemStorage(), throwOnOverflow: false);
-        Assert.That(await player.TemporaryStorage.AddItemAsync(0, tempItem).ConfigureAwait(false), Is.True);
+        Assert.That(await player.TemporaryStorage!.AddItemAsync(0, tempItem).ConfigureAwait(false), Is.True);
         Assert.That(player.BackupInventory, Is.Null);
         Assert.That(player.IsEveryItemStored, Is.False);
 
         var setResults = new List<VaultLockChangeResult>();
-        var viewMock = new Mock<IShowVaultLockChangeResponse>();
+        var viewMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowVaultLockChangeResponse>()!);
         viewMock.Setup(v => v.ShowResponseAsync(It.IsAny<VaultLockChangeResult>()))
             .Callback<VaultLockChangeResult>(r => setResults.Add(r))
             .Returns(ValueTask.CompletedTask);
-        ((MockViewPlugInContainer)player.ViewPlugIns).RegisterPlugIn<IShowVaultLockChangeResponse>(viewMock.Object);
 
         await new SetVaultPinAction().SetPinAsync(player, "4321", plainPassword).ConfigureAwait(false);
         Assert.Multiple(() =>
