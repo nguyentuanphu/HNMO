@@ -243,10 +243,10 @@ const HNMO_TABS_CSS = `
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 9px 12px;
+  padding: 6px 12px 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 .hnmo-ap-scroll::-webkit-scrollbar { width: 6px; }
 .hnmo-ap-scroll::-webkit-scrollbar-track { background: #0c0b0a; }
