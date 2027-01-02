@@ -5612,10 +5612,10 @@
     <value>Huyết Lâu số %d (Cấp Master)</value>
   </data>
   <data name="Jewel of Bless" xml:space="preserve">
-    <value>Ngọc Ước Nguyện</value>
+    <value>{item:14,13}</value>
   </data>
   <data name="Jewel of Soul" xml:space="preserve">
-    <value>Ngọc Tâm Linh</value>
+    <value>{item:14,14}</value>
   </data>
   <data name="I'll be your strength for the journey to become a warrior." xml:space="preserve">
     <value>Tôi sẽ tiếp sức cho bạn trên con đường trở thành chiến binh.</value>
@@ -6368,16 +6368,16 @@
     <value>Vật phẩm không trang bị được thì không kết hợp được.</value>
   </data>
   <data name="Jewel of Life" xml:space="preserve">
-    <value>Ngọc Sinh Mệnh</value>
+    <value>{item:14,16}</value>
   </data>
   <data name="Jewel of Creation" xml:space="preserve">
-    <value>Ngọc Sáng Tạo</value>
+    <value>{item:14,22}</value>
   </data>
   <data name="Jewel of Guardian" xml:space="preserve">
-    <value>Ngọc Hộ Mệnh</value>
+    <value>{item:14,31}</value>
   </data>
   <data name="Jewel of Chaos" xml:space="preserve">
-    <value>Ngọc Hỗn Nguyên</value>
+    <value>{item:12,15}</value>
   </data>
   <data name="Lower Refining Stone" xml:space="preserve">
     <value>{item:14,43}</value>
