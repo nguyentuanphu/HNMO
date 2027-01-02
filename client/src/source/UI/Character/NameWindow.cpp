@@ -29,6 +29,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Render/Look/CustomVisualsClient.h"
+#include "Guild/GuildTypes.h"
 #include "Render/Look/CustomRanksState.h"
 #include "UI/Hnmo/HnmoInspectWindow.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
