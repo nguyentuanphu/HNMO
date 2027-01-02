@@ -201,7 +201,7 @@
                 <label class="form-label" for="host-settings-postgres-path" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
                 <input id="host-settings-postgres-path" type="text" class="form-control" @bind="this._settings.PostgresPath" />
                 <div class="form-text">@(OperatingSystem.IsWindows()
-                    ? L("Relative path inside the HNMO folder (e.g. ..\\postgres\\bin) or a PostgreSQL bin folder (e.g. C:\\Program Files\\PostgreSQL\\16\\bin).", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ..\\postgres\\bin) hoặc thư mục bin PostgreSQL (ví dụ C:\\Program Files\\PostgreSQL\\16\\bin).")
+                    ? L("Relative path inside the HNMO folder (e.g. ..\\postgres\\bin) or the bin folder of a PostgreSQL 16 installed on this computer.", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ..\\postgres\\bin) hoặc thư mục bin của PostgreSQL 16 đã cài trên máy này.")
                     : L("Relative path inside the HNMO folder (e.g. ../postgres/bin) or a standard system PostgreSQL bin folder (e.g. /usr/lib/postgresql/16/bin).", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ../postgres/bin) hoặc thư mục bin PostgreSQL hệ thống chuẩn (ví dụ /usr/lib/postgresql/16/bin)."))</div>
             </div>
             <div class="col-md-4">
