@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {
   buildEventSpectateUrl,
   eventRoomIdOf,
+  fetchLiveEventRooms,
+  liveEventEndMessage,
   parseStreamMessage,
   SpectatorLink,
 } from '../public/js/live/spectatorLink.js';
@@ -102,4 +104,36 @@ test('SpectatorLink stays strictly read-only and only allows explicit ping', asy
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(seen, ['hello:bc-4-0', 'meta:2', 'end:room_ended']);
   assert.equal(socket.closed, true);
+});
+
+test('fetchLiveEventRooms reads /portal/live-events/rooms and handles disabled', async () => {
+  const ok = await fetchLiveEventRooms('s6', async (url) => {
+    assert.equal(url, '/portal/live-events/rooms?realm=s6');
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          enabled: true,
+          rooms: [{ roomId: 'bc-4-0', eventKind: 'BloodCastle', eventLevel: 4, viewerCount: 3 }],
+        };
+      },
+    };
+  });
+  assert.equal(ok.enabled, true);
+  assert.equal(ok.rooms.length, 1);
+  assert.equal(ok.rooms[0].roomId, 'bc-4-0');
+
+  const off = await fetchLiveEventRooms('s6', async () => ({ ok: false, status: 403 }));
+  assert.equal(off.enabled, false);
+  assert.equal(off.error, 'feature_disabled');
+});
+
+test('liveEventEndMessage localizes too_slow, disabled, disconnected, and cap_reached', () => {
+  assert.match(liveEventEndMessage('too_slow', 'en'), /too slow/i);
+  assert.match(liveEventEndMessage('too_slow', 'vi'), /chậm/i);
+  assert.match(liveEventEndMessage('disabled', 'en'), /turned off/i);
+  assert.match(liveEventEndMessage('disabled', 'vi'), /tắt/i);
+  assert.match(liveEventEndMessage('disconnected', 'vi'), /ngắt kết nối/i);
+  assert.match(liveEventEndMessage('cap_reached', 'en'), /limit reached/i);
 });

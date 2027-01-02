@@ -19,7 +19,7 @@ import {
 } from './eventsTimetableModal.js';
 import { currentSeason } from '../dataRoot.js';
 import { loadMiniMapData } from '../game/miniMapData.js';
-import { eventRoomIdOf } from '../live/spectatorLink.js';
+import { eventRoomIdOf, fetchLiveEventRooms, liveEventEndMessage, type EventRoomSummary } from '../live/spectatorLink.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 import { mountLiveWatch } from './liveWatch.js';
 import {
@@ -553,12 +553,24 @@ export class TimetableWindow {
   private liveWatchHandle: { dispose(): void } | null = null;
   private liveWatchRoomId: string | null = null;
   private liveWatchError: string | null = null;
+  private liveRooms: EventRoomSummary[] = [];
+  private liveRoomsFetched = false;
 
   private stopLive3D(): void {
     this.liveWatchHandle?.dispose();
     this.liveWatchHandle = null;
     this.liveWatchRoomId = null;
     this.liveWatchError = null;
+  }
+
+  private async ensureLiveRooms(): Promise<void> {
+    if (this.liveRoomsFetched) return;
+    this.liveRoomsFetched = true;
+    const res = await fetchLiveEventRooms(currentSeason());
+    if (res.enabled && res.rooms.length > 0) {
+      this.liveRooms = res.rooms;
+      if (this.viewingLiveEvents) this.render();
+    }
   }
 
   private renderLiveEvents(body: HTMLElement, stream: LiveEventStreamPayload): void {
@@ -580,7 +592,11 @@ export class TimetableWindow {
     actions.style.marginTop = '6px';
     const refreshBtn = el('button', L('Refresh', 'Làm mới'), 'hnmo-btn');
     refreshBtn.type = 'button';
-    refreshBtn.addEventListener('click', () => { void this.refreshLiveStream(); });
+    refreshBtn.addEventListener('click', () => {
+      this.liveRoomsFetched = false;
+      void this.ensureLiveRooms();
+      void this.refreshLiveStream();
+    });
     const backBtn = el('button', L('Back to timetable', 'Quay lại lịch'), 'hnmo-btn');
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
@@ -609,6 +625,8 @@ export class TimetableWindow {
       return;
     }
 
+    if (!this.liveRoomsFetched) void this.ensureLiveRooms();
+
     const ownName = this.options.ownCharacterName?.() ?? null;
     for (const ev of stream.events) {
       const vi = currentLanguage() === 'vi';
@@ -633,7 +651,8 @@ export class TimetableWindow {
         info.push(`${m}:${String(s).padStart(2, '0')}`);
       }
       if (info.length > 0) card.append(el('div', info.join(' · '), 'hnmo-muted'));
-      const roomId = eventRoomIdOf(ev.eventType, ev.gameLevel);
+      const matchedRoom = this.liveRooms.find((r) => r.eventKind === ev.eventType && r.eventLevel === ev.gameLevel);
+      const roomId = matchedRoom?.roomId ?? eventRoomIdOf(ev.eventType, ev.gameLevel);
       const btnRow = el('div');
       Object.assign(btnRow.style, { display: 'flex', gap: '6px', marginTop: '6px', alignItems: 'center' });
       const watch3dBtn = el(
@@ -661,7 +680,8 @@ export class TimetableWindow {
         Object.assign(viewerHost.style, {
           width: '100%',
           aspectRatio: '16 / 9',
-          minHeight: '200px',
+          minHeight: '180px',
+          maxHeight: 'calc(100vh - 110px)',
           marginTop: '6px',
           background: '#000',
           borderRadius: '4px',
@@ -686,7 +706,7 @@ export class TimetableWindow {
       }
 
       if (this.liveWatchError && this.liveWatchRoomId === null) {
-        card.append(el('div', `${L('Live 3D ended', 'Đã kết thúc xem 3D')}: ${this.liveWatchError}`, 'hnmo-muted'));
+        card.append(el('div', liveEventEndMessage(this.liveWatchError, vi ? 'vi' : 'en'), 'hnmo-muted'));
       }
 
       card.append(this.createLiveMapCanvas(ev, ownName));

@@ -75,6 +75,84 @@ export function eventRoomIdOf(eventType: string, gameLevel: number): string {
   return `${prefix}-${Math.max(0, Math.floor(gameLevel))}-0`;
 }
 
+/** Room summary returned by `GET /portal/live-events/rooms?realm={realm}` (AE contract). */
+export interface EventRoomSummary {
+  roomId: string;
+  eventKind: string;
+  eventLevel?: number;
+  mapId?: number;
+  mapName?: string;
+  mapNameVi?: string;
+  viewerCount?: number;
+  isPvp?: boolean;
+  delaySeconds?: number;
+  healthHidden?: boolean;
+  endsUtc?: string;
+}
+
+/** Fetches the live 3D event room list from the host-local `/portal/live-events/rooms` endpoint. */
+export async function fetchLiveEventRooms(
+  realm: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ enabled: boolean; rooms: EventRoomSummary[]; error?: string }> {
+  try {
+    const url = `/portal/live-events/rooms?realm=${encodeURIComponent(realm)}`;
+    const response = await fetchImpl(url, { credentials: 'same-origin' });
+    if (response.status === 403) return { enabled: false, rooms: [], error: 'feature_disabled' };
+    if (response.status === 401) return { enabled: false, rooms: [], error: 'unauthorized' };
+    if (!response.ok) return { enabled: false, rooms: [], error: `http_${response.status}` };
+    const payload = await response.json() as { enabled?: boolean; rooms?: EventRoomSummary[] };
+    const rooms = Array.isArray(payload?.rooms) ? payload.rooms.filter((r) => typeof r?.roomId === 'string') : [];
+    return { enabled: payload?.enabled !== false, rooms };
+  } catch {
+    return { enabled: false, rooms: [], error: 'network_error' };
+  }
+}
+
+/** Localized EN/VI message for event spectator close/end reasons (`too_slow`, `disabled`, etc.). */
+export function liveEventEndMessage(reason: string | undefined, lang: 'en' | 'vi'): string {
+  const vi = lang === 'vi';
+  switch (reason) {
+    case 'too_slow':
+      return vi
+        ? 'Kết nối quá chậm nên đã ngắt phiên xem 3D. Bấm lại để xem tiếp.'
+        : 'Connection was too slow and the 3D stream closed. Click again to reconnect.';
+    case 'disabled':
+    case 'feature_disabled':
+      return vi
+        ? 'Chủ server đã tắt tính năng xem sự kiện trực tiếp.'
+        : 'The host turned off live event viewing.';
+    case 'disconnected':
+      return vi
+        ? 'Chủ server đã ngắt kết nối phòng xem trực tiếp.'
+        : 'The host disconnected this live viewing room.';
+    case 'room_ended':
+      return vi
+        ? 'Sự kiện trong phòng này đã kết thúc.'
+        : 'This event room has ended.';
+    case 'cap_reached':
+      return vi
+        ? 'Đã đạt giới hạn người xem, vui lòng thử lại sau.'
+        : 'Viewer limit reached, try again later.';
+    case 'unauthorized':
+      return vi
+        ? 'Bạn cần đăng nhập để xem sự kiện trực tiếp.'
+        : 'Please sign in to watch live events.';
+    case 'room_not_found':
+      return vi
+        ? 'Phòng sự kiện không còn hoạt động.'
+        : 'This event room is no longer active.';
+    case 'read_only':
+      return vi
+        ? 'Chế độ chỉ xem đã đóng do yêu cầu không hợp lệ.'
+        : 'Read-only stream closed due to a disallowed message.';
+    default:
+      return vi
+        ? 'Đã kết thúc phiên xem 3D.'
+        : 'Live 3D viewing ended.';
+  }
+}
+
 /** The stream carries every header as C1 or C2; the game sends these two as C3 and its modules ask for that. */
 const SENT_AS_C3: ReadonlySet<number> = new Set([0x19, 0x1e]);
 
