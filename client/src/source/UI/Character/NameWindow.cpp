@@ -29,6 +29,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Render/Look/CustomVisualsClient.h"
+#include "Render/Look/CustomRanksState.h"
 #include "UI/Hnmo/HnmoInspectWindow.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
@@ -332,6 +333,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
     const UI::Scaling::ScopedScreenStretch screen(static_cast<int>(WindowWidth), static_cast<int>(WindowHeight));
     EnableAlphaTest();
     RenderName();
+    RenderCustomTitlesAndRanks();
     matchEvent::RenderMatchTimes();
     UI::Chat::RenderBooleans();
     RenderMonsterHealthBars();
@@ -492,6 +494,84 @@ void mu::ui::window::CNameWindow::RenderName()
                     }
                 }
             }
+        }
+    }
+}
+
+void mu::ui::window::CNameWindow::RenderCustomTitlesAndRanks()
+{
+#ifndef GUILD_WAR_EVENT
+    if (gMapManager.InChaosCastle() == true)
+    {
+        return;
+    }
+#endif//GUILD_WAR_EVENT
+
+    const auto& ranks = Render::Look::GlobalCustomRanksState();
+    if (!ranks.IsEnabled() || !ranks.ShowByNameplate())
+    {
+        return;
+    }
+
+    const auto& visuals = Render::Look::GlobalCustomVisualsClient();
+    const std::string_view activeLocale = GameConfig::GetInstance().IsVietnamese() ? "vi" : "en";
+
+    for (int i = 0; i < MAX_CHARACTERS_CLIENT; i++)
+    {
+        const CHARACTER* c = &CharactersClient[i];
+        const OBJECT* o = &c->Object;
+
+        if (!o->Live || !o->Visible || o->Alpha <= 0.f || c->Dead > 0 || o->Kind != KIND_PLAYER)
+            continue;
+
+        const std::string playerName = Core::Text::ToUtf8(c->ID);
+        const bool guildCrestGlowEligible = (c->GuildStatus != G_NONE);
+        const bool inSafezone = false;
+        const auto badge = ranks.ResolvePlayerBadge(
+            playerName,
+            activeLocale,
+            visuals,
+            guildCrestGlowEligible,
+            false,
+            inSafezone);
+        if (!badge.visible)
+            continue;
+
+        vec3_t Position;
+        Vector(o->Position[0], o->Position[1], o->Position[2] + o->BoundingBoxMax[2] + 60.f, Position);
+
+        int ScreenX, ScreenY;
+        vec3_t transformPos;
+        VectorTransform(Position, g_Camera.Matrix, transformPos);
+        if (transformPos[2] >= 0)
+            continue;
+
+        CameraProjection::WorldToScreen(g_Camera, Position, &ScreenX, &ScreenY);
+
+        if (ScreenX < -100 || ScreenY < -100
+            || ScreenX > (REFERENCE_WIDTH + 100)
+            || ScreenY > (REFERENCE_HEIGHT + 100))
+            continue;
+
+        g_pRenderText->SetTextColor(badge.color.r, badge.color.g, badge.color.b, 255);
+        g_pRenderText->SetBgColor(10, 14, 22, 175);
+
+        if (!badge.titleText.empty() && !badge.badgeText.empty())
+        {
+            const std::wstring wTitle = Core::Text::FromUtf8(badge.titleText);
+            const std::wstring wBadge = Core::Text::FromUtf8(badge.badgeText);
+            g_pRenderText->RenderText(ScreenX, ScreenY - 12, wTitle.c_str(), 0, 0, RT3_WRITE_CENTER);
+            g_pRenderText->RenderText(ScreenX, ScreenY, wBadge.c_str(), 0, 0, RT3_WRITE_CENTER);
+        }
+        else if (!badge.titleText.empty())
+        {
+            const std::wstring wTitle = Core::Text::FromUtf8(badge.titleText);
+            g_pRenderText->RenderText(ScreenX, ScreenY, wTitle.c_str(), 0, 0, RT3_WRITE_CENTER);
+        }
+        else if (!badge.badgeText.empty())
+        {
+            const std::wstring wBadge = Core::Text::FromUtf8(badge.badgeText);
+            g_pRenderText->RenderText(ScreenX, ScreenY, wBadge.c_str(), 0, 0, RT3_WRITE_CENTER);
         }
     }
 }
