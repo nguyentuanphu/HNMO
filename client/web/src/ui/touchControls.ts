@@ -55,7 +55,7 @@ const MORE: { label: string; title: string; key: string; event?: string }[] = [
   { label: 'Mkt', title: 'Item market', key: '', event: 'hnmo-market-open' },
   { label: 'Arn', title: 'Arena', key: '', event: 'hnmo-arena-open' },
   { label: 'Report a bug', title: 'Report a bug', key: '', event: 'hnmo-bug-report-open' },
-  { label: 'Esc', title: 'Escrow contracts', key: '', event: 'hnmo-escrow-open' },
+  { label: 'Esc', title: 'Safe trades', key: '', event: 'hnmo-escrow-open' },
   { label: 'Jwl', title: 'Jewel bank', key: '', event: 'hnmo-jewel-bank-open' },
   { label: 'VIP', title: 'VIP', key: '', event: 'hnmo-vip-open' },
   { label: 'Pln', title: 'Season plan', key: '', event: 'hnmo-season-plan-open' },

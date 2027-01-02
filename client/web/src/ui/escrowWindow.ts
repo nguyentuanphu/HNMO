@@ -366,9 +366,9 @@ export class EscrowWindow {
   private pendingRequestIds = new Map<string, string>();
 
   constructor(private readonly options: EscrowWindowOptions) {
-    this.panel = createHnmoPanel('hnmo-escrow-panel', this.t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)'));
+    this.panel = createHnmoPanel('hnmo-escrow-panel', this.t('Safe Trades (Shift+C)', 'Giao dịch bảo đảm (Shift+C)'));
     onLanguageChange(() => {
-      this.panel.setTitle(this.t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)'));
+      this.panel.setTitle(this.t('Safe Trades (Shift+C)', 'Giao dịch bảo đảm (Shift+C)'));
       if (this.panel.isOpen()) this.render();
     });
   }
@@ -559,7 +559,7 @@ export class EscrowWindow {
     helpBtn.className = 'hnmo-btn';
     helpBtn.id = 'escrow-in-game-help-btn';
     helpBtn.textContent = '?';
-    helpBtn.title = this.t('How Escrow Contracts work', 'Hướng dẫn Hợp đồng Ký gửi');
+    helpBtn.title = this.t('How Safe Trades work', 'Hướng dẫn Giao dịch bảo đảm');
     helpBtn.classList.add('hnmo-btn-primary');
     helpBtn.addEventListener('click', () => {
       this.showHelp = !this.showHelp;
@@ -598,7 +598,7 @@ export class EscrowWindow {
 
     if (!s.enabled) {
       const off = document.createElement('p');
-      off.textContent = this.t('Escrow contracts are disabled on this server.', 'Hợp đồng ký gửi đang tạm tắt trên server.');
+      off.textContent = this.t('Safe trades are disabled on this server.', 'Giao dịch bảo đảm đang tạm tắt trên server.');
       root.append(off);
       return;
     }
@@ -664,7 +664,7 @@ export class EscrowWindow {
     if (list.length === 0) {
       const empty = document.createElement('p');
       empty.classList.add('hnmo-muted');
-      empty.textContent = this.t('No matching open escrow contracts.', 'Không có hợp đồng ký gửi nào đang mở.');
+      empty.textContent = this.t('No matching open safe trades.', 'Không có giao dịch bảo đảm nào đang mở.');
       root.append(empty);
       return;
     }
@@ -1185,7 +1185,7 @@ export class EscrowWindow {
     hvCb.type = 'checkbox';
     hvCb.checked = this.confirmHighValue;
     hvCb.addEventListener('change', () => { this.confirmHighValue = hvCb.checked; });
-    hvLabel.append(hvCb, document.createTextNode(this.t('Confirm high-value escrow contract', 'Xác nhận hợp đồng giá trị cao')));
+    hvLabel.append(hvCb, document.createTextNode(this.t('Confirm high-value safe trade', 'Xác nhận giao dịch bảo đảm giá trị cao')));
 
     const submit = document.createElement('button');
     submit.type = 'button';
