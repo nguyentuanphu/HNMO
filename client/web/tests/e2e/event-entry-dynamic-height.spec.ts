@@ -40,14 +40,18 @@ for (const season of ['s6', 'classic', 's9'] as const) {
             const desc = sr?.querySelector('#entry_description') as HTMLElement | null;
             const levels = sr?.querySelector('#entry_levels') as HTMLElement | null;
             const exit = sr?.querySelector('#btn_exit') as HTMLElement | null;
+            const panel = sr?.querySelector('#panel') as HTMLElement | null;
             if (!desc || !levels) return null;
             const dr = desc.getBoundingClientRect();
             const lr = levels.getBoundingClientRect();
-            const er = exit?.getBoundingClientRect() ?? null;
+            const rawEr = exit?.getBoundingClientRect() ?? null;
+            // Only compare against #btn_exit when it is a footer button below the intro (Season 9 puts #btn_exit in the title bar).
+            const er = rawEr && rawEr.top > dr.top + 20 ? rawEr : null;
+            const pr = panel?.getBoundingClientRect() ?? null;
             return {
               gap: lr.top - dr.bottom,
               descOverflow: desc.scrollHeight - desc.clientHeight,
-              levelsBelowExit: er ? lr.bottom - er.top : 0,
+              levelsBelowExit: er ? lr.bottom - er.top : (pr ? lr.bottom - pr.bottom : 0),
               btnCount: levels.querySelectorAll('.entry-btn').length,
               levelsScrollable: levels.scrollHeight <= levels.clientHeight + 1 || getComputedStyle(levels).overflowY === 'auto',
             };

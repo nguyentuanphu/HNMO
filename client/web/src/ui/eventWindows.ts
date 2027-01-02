@@ -166,6 +166,13 @@ export class EventEntryWindow {
     const desc = doc.$('#entry_description');
     const levels = doc.$('#entry_levels');
     if (!desc || !levels) return;
+    // Remember the theme's original #entry_levels bottom once (Season 9 puts #btn_exit in the title bar at the top-right,
+    // so the theme anchor for #entry_levels is the true lower bound of the inner box, not a fallback 390).
+    if (!levels.dataset.origBottom) {
+      const measured = levels.offsetTop + levels.offsetHeight;
+      if (measured > desc.offsetTop + 80) levels.dataset.origBottom = String(measured);
+    }
+    const origBottom = Number(levels.dataset.origBottom || '0');
     desc.style.height = 'auto';
     desc.style.overflowY = '';
     levels.style.top = '';
@@ -173,7 +180,10 @@ export class EventEntryWindow {
     levels.style.overflowY = '';
     const descTop = desc.offsetTop;
     const exitBtn = doc.$('#btn_exit');
-    const footerTop = exitBtn && exitBtn.offsetTop > descTop + 80 ? exitBtn.offsetTop - 6 : 390;
+    const hasFooterExit = Boolean(exitBtn && exitBtn.offsetTop > descTop + 80);
+    const footerTop = hasFooterExit
+      ? exitBtn!.offsetTop - 6
+      : (origBottom > descTop + 80 ? origBottom : 390);
     const totalAvail = Math.max(0, footerTop - descTop);
     const gap = 6;
     const minLevels = Math.min(120, Math.round(totalAvail * 0.45));
