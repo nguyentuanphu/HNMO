@@ -2,115 +2,24 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
 @using HNMO.Web.AdminPanel.Auth
-@using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
-@using Microsoft.Extensions.DependencyInjection
-@inject IServiceProvider ServiceProvider
+@inject NavigationManager Navigation
 
 <AdminPageTitle>@L("Recent highlights list", "Danh sách tin nổi bật")</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Recent highlights list", "Danh sách tin nổi bật")" />
-<div class="d-flex align-items-center gap-2 mb-2">
-    <h1 class="h4 mb-0">@L("Recent highlights list", "Danh sách tin nổi bật")</h1>
-    <InfoTip WhatItChangesEn="Enables or disables the public recent highlights list on the website, character name masking, and how many days entries are kept (1–30 days)."
-             WhatItChangesVi="Bật hoặc tắt danh sách tin nổi bật trên website, ẩn tên nhân vật và số ngày lưu trữ (1–30 ngày)."
-             ImpactEn="Applies immediately when saved; no database change and no item serial or account ID exposure."
-             ImpactVi="Áp dụng ngay khi lưu; không đổi cấu trúc dữ liệu và không lộ serial hay tài khoản."
-             RequiresRestart="false" />
-</div>
-<PageHelp Text="@L("These settings now live with the website highlights on the Community page. Saved settings stay intact.", "Các cài đặt này hiện đã chuyển sang mục tin nổi bật ở trang Cộng đồng. Cài đặt đã lưu được giữ nguyên.")" />
-
 <div class="alert alert-info py-2 mb-3" role="note">
-    @L("Manage this list in one place: ", "Quản lý danh sách này tại một nơi duy nhất: ")
-    <a href="/community#community-website" class="alert-link">@L("Community — Recent highlights", "Cộng đồng — Nổi bật gần đây")</a>.
+    @L("Redirecting to ", "Đang chuyển đến ")
+    <a href="@TargetUrl" class="alert-link">@L("Community — Recent highlights", "Cộng đồng — Nổi bật gần đây")</a>.
 </div>
-
-@if (this._isVisible && this._config is { } cfg)
-{
-    <div class="container-fluid px-0" id="public-item-trail-page">
-        @if (!string.IsNullOrWhiteSpace(this._error))
-        {
-            <div class="alert alert-danger py-2" id="sit-error" role="alert">@this._error</div>
-        }
-        @if (this._saved)
-        {
-            <div class="alert alert-success py-2" id="sit-live-apply-toast" role="status">
-                @L("Saved recent highlights list settings.", "Đã lưu cài đặt danh sách tin nổi bật.")
-            </div>
-        }
-
-        <div class="card mb-3">
-            <div class="card-body">
-                <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" id="sit-enabled" @bind="cfg.Enabled" />
-                    <label class="form-check-label fw-semibold" for="sit-enabled">@L("Enable recent highlights list on the website", "Bật danh sách tin nổi bật trên website")</label>
-                </div>
-                <p class="small mb-2" id="sit-how-trigger">
-                    <strong>@L("How it works:", "Cách hoạt động:")</strong>
-                    @L("Players click See all under Recent highlights on the home page to browse notable pickups, drops, box openings, Chaos mixes, and boss kills without seeing item serials or account IDs.", "Người chơi bấm Xem tất cả dưới mục Nổi bật gần đây trên trang chủ để xem đồ nhặt được, đồ rơi, mở hộp, ép đồ và hạ Boss mà không lộ serial hay tài khoản.")
-                </p>
-                <div class="alert alert-warning py-2 mb-3 small" id="sit-warn-privacy" role="note">
-                    <strong>@L("Note:", "Lưu ý:")</strong>
-                    @L("Everyone can see recent notable item events for this season; turn on Mask character names if players prefer privacy.", "Mọi người đều xem được các sự kiện vật phẩm nổi bật gần đây của season này; hãy bật Ẩn tên nhân vật nếu muốn giữ riêng tư.")
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <div class="form-check form-switch mt-2">
-                            <input class="form-check-input" type="checkbox" id="sit-mask-names" @bind="cfg.MaskCharacterNames" />
-                            <label class="form-check-label" for="sit-mask-names">@L("Mask character names (e.g. K***o)", "Ẩn tên nhân vật (vd. K***o)")</label>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="sit-retention-days">@L("Days kept (1–30)", "Số ngày lưu (1–30)")</label>
-                        <input class="form-control form-control-sm" id="sit-retention-days" type="number" min="1" max="30" @bind="cfg.RetentionDays" />
-                    </div>
-                </div>
-
-                <button type="button" class="btn btn-primary btn-sm" id="sit-save-btn" title="@L("Save recent highlights list settings", "Lưu cài đặt danh sách tin nổi bật")" @onclick="this.Save">
-                    @L("Save", "Lưu")
-                </button>
-            </div>
-        </div>
-    </div>
-}
 
 @code {
-    private QuirksAndFunAdminService? _service;
-    private QuirksAndFunAdminService.PublicItemTrailConfig? _config;
-    private bool _isVisible;
-    private bool _saved;
-    private string? _error;
-
-    private string _effectiveSeason = "s6";
-
-    /// <summary>Optional test override for season code (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</summary>
-    [Parameter]
-    public string? SeasonCode { get; set; }
+    /// <summary>Single management location for the public recent highlights list.</summary>
+    public const string TargetUrl = "/community#community-website";
 
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
-        this._effectiveSeason = string.IsNullOrWhiteSpace(this.SeasonCode)
-            ? AdminPanelSeason.Of(this.ServiceProvider)
-            : this.SeasonCode.Trim();
-        if (this._service is not null && this._service.IsHubEnabled(QuirksAndFunAdminService.PublicItemTrailHubKey))
-        {
-            this._isVisible = true;
-            this._config = this._service.LoadPublicItemTrailConfig(this._effectiveSeason);
-        }
-    }
-
-    private void Save()
-    {
-        if (this._service is null || this._config is null)
-        {
-            return;
-        }
-
-        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this._saved = this._service.TrySavePublicItemTrail(this._config, this._effectiveSeason, isVi, out this._error);
+        this.Navigation.NavigateTo(TargetUrl, replace: true);
     }
 
     private static string L(string en, string vi) =>
