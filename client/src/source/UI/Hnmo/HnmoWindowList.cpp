@@ -2,6 +2,7 @@
 #include "UI/Hnmo/HnmoWindowList.h"
 
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "UI/Hnmo/HnmoDropGuideWindow.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
@@ -52,6 +53,7 @@ const HnmoWindow kWindows[] = {
     Entry<CHnmoArenaWindow>("arena", "arena_window", "Arena", "Đấu trường", true, true),
     Entry<CHnmoNewsWindow>("news", "news_window", "News", "Tin tức", true, false),
     Entry<CHnmoGuideWindow>("guide", "guide_window", "Guide", "Cẩm nang", true, true),
+    Entry<CHnmoDropGuideWindow>("dropGuide", "drop_guide_window", "Drop guide", "Nơi rơi đồ", true, true),
     Entry<CHnmoOnboardingWindow>("onboarding", "hnmo_onboarding", "New-player guide", "Hướng dẫn tân thủ", true, false),
     Entry<CHnmoBugReportWindow>("bugReport", "bug_report_window", "Report a bug", "Báo lỗi", true, true),
     Entry<CHnmoSettingsWindow>("settings", "settings_window", "Settings", "Cài đặt", true, true, kOptions),
@@ -107,6 +109,7 @@ void ResetHnmoSessions()
     CHnmoPartyOptionsWindow::Instance().ResetSession();
     CHnmoMarketWindow::Instance().ResetSession();
     CHnmoEscrowWindow::Instance().ResetSession();
+    CHnmoDropGuideWindow::Instance().ResetSession();
 }
 
 void KeepOneHnmoWindow()
