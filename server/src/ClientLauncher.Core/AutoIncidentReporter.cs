@@ -36,7 +36,7 @@ public enum IncidentCategory
 
 /// <summary>
 /// Non-blocking automatic incident reporter (<c>POST /api/telemetry/incident</c>) with strict
-/// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and only when the
+/// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and ON by default unless the
 /// player or environment turned it off (<c>HNMO_TELEMETRY_AUTO_REPORT=0</c>, <c>HNMO_DEVELOPER_HUB=off</c>).
 /// </summary>
 public sealed partial class AutoIncidentReporter

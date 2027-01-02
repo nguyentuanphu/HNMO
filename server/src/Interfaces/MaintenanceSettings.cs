@@ -68,8 +68,15 @@ public sealed class MaintenanceSettings
     /// <summary>Loads maintenance settings from <c>&lt;saveDir&gt;/host-settings.json</c> (preserving any existing keys).</summary>
     /// <param name="saveDirectory">Save folder path.</param>
     /// <returns>Normalized settings.</returns>
-    public static MaintenanceSettings Load(string saveDirectory)
+    public static MaintenanceSettings Load(string saveDirectory) => Load(saveDirectory, out _);
+
+    /// <summary>Loads maintenance settings and reports whether an existing file could not be read or parsed.</summary>
+    /// <param name="saveDirectory">Save folder path.</param>
+    /// <param name="readFailed"><see langword="true"/> if the file exists but threw <see cref="IOException"/> or <see cref="JsonException"/>.</param>
+    /// <returns>Normalized settings.</returns>
+    public static MaintenanceSettings Load(string saveDirectory, out bool readFailed)
     {
+        readFailed = false;
         var path = Path.Combine(saveDirectory, "host-settings.json");
         var result = new MaintenanceSettings();
         if (!File.Exists(path))
@@ -102,7 +109,8 @@ public sealed class MaintenanceSettings
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
-            // Keep safe defaults if file is mid-write or invalid JSON.
+            // Keep safe defaults for caller; report read failure so HostSwitch preserves last-known value or off.
+            readFailed = true;
         }
 
         return result;

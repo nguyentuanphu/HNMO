@@ -228,9 +228,9 @@ public sealed class ServerIncidentTelemetryTests
         }
     }
 
-    /// <summary>Without the host's yes nothing is on, and a setting of the start can only forbid, never turn on.</summary>
+    /// <summary>Default is ON unless forbidden by start settings or switched off by the host.</summary>
     [Test]
-    public void IsOffUntilTheHostTurnsItOn()
+    public void IsOnByDefaultUnlessForbiddenOrSwitchedOff()
     {
         var allowing = new ConfigurationBuilder()
             .AddInMemoryCollection([new KeyValuePair<string, string?>("Telemetry:AutoIncidentReport", "true")])
@@ -246,6 +246,45 @@ public sealed class ServerIncidentTelemetryTests
             Assert.That(switchedOff.IsForbidden, Is.False);
             Assert.That(unreadable.IsEnabled, Is.False);
         });
+    }
+
+    /// <summary>Saved off is never lost when host-settings.json is broken JSON or locked mid-write.</summary>
+    [Test]
+    public void HostSwitch_WhenFileBrokenOrLocked_PreservesLastKnownFalseOrReturnsFalse()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hnmo-hostswitch-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "host-settings.json");
+
+            // Missing file -> ON by default.
+            var reader = ServerIncidentTelemetry.HostSwitch(dir);
+            Assert.That(reader(), Is.True);
+
+            // Broken JSON with no prior read -> OFF (never silently turns on).
+            File.WriteAllText(file, "{not-valid-json");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-5));
+            Assert.That(ServerIncidentTelemetry.HostSwitch(dir)(), Is.False);
+
+            // Saved off -> stays OFF even after the file becomes broken or locked.
+            MaintenanceSettings.Save(dir, new MaintenanceSettings { AutoIncidentReportEnabled = false });
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-5));
+            Assert.That(reader(), Is.False);
+
+            File.WriteAllText(file, "{broken");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-4));
+            Assert.That(reader(), Is.False);
+
+            using (var lockStream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(reader(), Is.False);
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     /// <summary>A report that still waits when the host turns the reports off isn't sent.</summary>

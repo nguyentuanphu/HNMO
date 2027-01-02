@@ -285,9 +285,13 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
                 return known.Item3;
             }
 
-            var isOn = MaintenanceSettings.Load(directory).AutoIncidentReportEnabled;
+            var isOn = MaintenanceSettings.Load(directory, out var readFailed).AutoIncidentReportEnabled;
+            if (readFailed)
+            {
+                return known?.Item3 ?? false;
+            }
 
-            // A file that was just being written reads as off; only a settled one is kept.
+            // A file that was just being written is not cached yet; only a settled one is kept.
             if (DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromSeconds(2))
             {
                 Volatile.Write(ref last, Tuple.Create(info.LastWriteTimeUtc, info.Length, isOn));
