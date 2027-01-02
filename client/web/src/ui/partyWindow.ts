@@ -116,7 +116,7 @@ export class PartyWindow {
       panel.addEventListener('pointerdown', (event) => event.stopPropagation());
       if (this.options.voice) {
         this.voicePanel = new PartyVoicePanel(this.options.voice);
-        this.voicePanel.mount(doc.$('.party-list') ?? panel);
+        this.voicePanel.mount(panel, doc.$('.party-list') ?? undefined);
       }
     }
     this.stop = this.options.party.onChange(() => this.refresh());

@@ -41,9 +41,32 @@ const PANEL_LAYOUT_CSS = `
   margin-top: 3px;
 }
 .hnmo-pv-btn {
-  padding: 0 7px;
-  font-size: 10px;
+  padding: 0 12px !important;
+  height: 24px !important;
+  line-height: 24px !important;
+  font-size: 10px !important;
   color: #f3e8d2;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.hnmo-pv-jump {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 0 14px !important;
+  height: 18px !important;
+  line-height: 18px !important;
+  font-size: 9.5px !important;
+  color: #f3e8d2;
+  box-sizing: border-box;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hnmo-pv-jump.active {
+  color: #9ef0a6;
+  font-weight: bold;
 }
 .hnmo-pv-btn.active {
   color: #9ef0a6;
@@ -78,10 +101,12 @@ const PANEL_ART_RCSS = `
   decorator: tiled-box(hnmo-frame-tl, hnmo-frame-t, hnmo-frame-tr, hnmo-frame-l, hnmo-frame-c, hnmo-frame-r, hnmo-frame-bl, hnmo-frame-b, hnmo-frame-br);
 }
 ${gameButtonLook('.hnmo-pv-btn')}
+${gameButtonLook('.hnmo-pv-jump')}
 `;
 
 export class PartyVoicePanel {
   private readonly root: HTMLDivElement;
+  private readonly jumpBtn: HTMLButtonElement;
   private readonly layoutStyleEl: HTMLStyleElement;
   private readonly artStyleEl: HTMLStyleElement;
   private readonly onKeyDown: (event: KeyboardEvent) => void;
@@ -97,6 +122,18 @@ export class PartyVoicePanel {
     this.root = document.createElement('div');
     this.root.className = 'hnmo-pv-box hnmo-frame';
     this.root.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.jumpBtn = document.createElement('button');
+    this.jumpBtn.type = 'button';
+    this.jumpBtn.className = 'hnmo-pv-jump hnmo-btn';
+    this.jumpBtn.dataset.pvAction = 'jump';
+    this.jumpBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.jumpBtn.addEventListener('click', () => {
+      const list = this.root.parentElement;
+      if (list && list.scrollHeight > list.clientHeight) {
+        list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+      }
+      this.root.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    });
 
     this.onKeyDown = (event) => {
       if (!this.voice.isJoined || event.repeat || isImeComposing(event) || isTyping(event)) return;
@@ -118,12 +155,15 @@ export class PartyVoicePanel {
     };
   }
 
-  mount(panel: HTMLElement): void {
+  mount(panel: HTMLElement, listContainer?: HTMLElement): void {
     const owner = panel.getRootNode() as ShadowRoot | Document;
     if (!this.layoutStyleEl.isConnected) owner.appendChild(this.layoutStyleEl);
     if (!this.artStyleEl.isConnected) owner.appendChild(this.artStyleEl);
     syncSeasonNineLook(this.root);
-    if (!this.root.isConnected) panel.appendChild(this.root);
+    syncSeasonNineLook(this.jumpBtn);
+    const target = listContainer ?? panel;
+    if (!this.root.isConnected) target.appendChild(this.root);
+    if (!this.jumpBtn.isConnected) panel.appendChild(this.jumpBtn);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
@@ -138,12 +178,20 @@ export class PartyVoicePanel {
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.layoutStyleEl.remove();
     this.artStyleEl.remove();
+    this.jumpBtn.remove();
     this.root.remove();
   }
 
   render(): void {
     const vi = currentLanguage() === 'vi';
     const tx = (pair: { en: string; vi: string }) => (vi ? pair.vi : pair.en);
+    this.jumpBtn.textContent = this.voice.isJoined
+      ? (vi ? 'Thoại ●' : 'Voice ●')
+      : (vi ? 'Thoại' : 'Voice');
+    this.jumpBtn.title = this.voice.isHostEnabled
+      ? (vi ? 'Mở mục voice chat party' : 'Open party voice section')
+      : tx(PARTY_VOICE_TEXT.hostDisabled);
+    this.jumpBtn.classList.toggle('active', this.voice.isJoined);
     this.root.innerHTML = '';
 
     if (!this.voice.isHostEnabled) {
