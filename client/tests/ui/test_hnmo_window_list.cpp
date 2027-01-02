@@ -16,6 +16,7 @@
 #include "json.hpp"
 
 #include <RmlUi/Core.h>
+#include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <filesystem>
