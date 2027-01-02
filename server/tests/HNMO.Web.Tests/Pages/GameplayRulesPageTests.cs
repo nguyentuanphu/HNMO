@@ -45,7 +45,7 @@ public sealed class GameplayRulesPageTests
     private PlugInConfiguration _playerRulesPlugin = null!;
     private GameConfiguration _config = null!;
     private Mock<IDataSource<GameConfiguration>> _configSource = null!;
-    private Mock<IContext> _configContext = null!;
+    private Mock<IContext> _settingsContext = null!;
     private Mock<IPendingRestartCoordinator> _restartCoordinator = null!;
     private Mock<IServerProvider> _serverProvider = null!;
 
@@ -98,11 +98,11 @@ public sealed class GameplayRulesPageTests
         }
 
         this._config = config;
-        this._configContext = new Mock<IContext>();
-        this._configContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        this._settingsContext = new Mock<IContext>();
+        this._settingsContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         this._configSource = new Mock<IDataSource<GameConfiguration>>();
         this._configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
-        this._configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(this._configContext.Object);
+        this._configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(this._settingsContext.Object);
         var source = this._configSource;
         var manager = new PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
         manager.RegisterPlugIn<IPlayerAttackRestrictionPlugIn, MapRulesPlugIn>();
@@ -312,7 +312,7 @@ public sealed class GameplayRulesPageTests
         {
             Assert.That(this._config.Attributes.Single(a => a.Id == Stats.AttackSpeed.Id).MaximumValue, Is.EqualTo(500));
             Assert.That(this._config.Attributes.Single(a => a.Id == Stats.MagicSpeed.Id).MaximumValue, Is.EqualTo(500));
-            this._configContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            this._settingsContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             this._restartCoordinator.Verify(r => r.MarkRestartRequired("default", RestartRequiredDomain.Settings), Times.Once);
         }, LoadTimeout);
     }
