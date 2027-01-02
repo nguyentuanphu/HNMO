@@ -73,6 +73,27 @@ public sealed class CombatHandler
     private static readonly TimeSpan UnreachableTargetBlacklistDuration = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long continuous attacks against a target may receive no answer at all (neither hit nor miss)
+    /// before the target is temporarily excluded (e.g. stuck behind an obstacle or silently rejected).
+    /// </summary>
+    private static readonly TimeSpan NoAnswerTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How long continuous attacks against a target may receive only misses (<see cref="HitInfo.TotalDamage"/> == 0)
+    /// with zero real damage hits before the target is temporarily excluded.
+    /// </summary>
+    private static readonly TimeSpan MissOnlyTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// If no attack attempt occurred within this gap (e.g. stunned, buffing, walking, or paused),
+    /// both timers reset and start fresh instead of dropping the target on the next swing.
+    /// </summary>
+    private static readonly TimeSpan AttackAttemptGapReset = TimeSpan.FromSeconds(3);
+
+    /// <summary>How long a target excluded for taking no real damage is ignored.</summary>
+    private static readonly TimeSpan NoDamageHitExcludeDuration = TimeSpan.FromSeconds(15);
+
+    /// <summary>
     /// How long a monster's hit keeps it a target of the long range counter attack. Like the web
     /// client's auto play: a monster that keeps attacking stays a target, one that stopped is let go.
     /// </summary>
@@ -94,8 +115,13 @@ public sealed class CombatHandler
     private int _currentComboStep;
     private int _skillCooldownTicks;
     private int _approachFailures;
-    private ushort _unreachableTargetId;
-    private DateTime _unreachableTargetUntilUtc = DateTime.MinValue;
+    private Dictionary<ushort, DateTime>? _excludedTargets;
+    private List<ushort>? _expiredExclusionScratch;
+    private readonly List<IAttackable> _targetsBuffer = new();
+    private ushort _noHitTargetId;
+    private DateTime _noHitSinceUtc = DateTime.MinValue;
+    private DateTime _lastAnswerSinceUtc = DateTime.MinValue;
+    private DateTime _lastAttackAttemptUtc = DateTime.MinValue;
     private SkillEntry? _tickBestSkill;
     private bool _tickBestSkillComputed;
 
@@ -124,6 +150,7 @@ public sealed class CombatHandler
             new ConditionalSkillSlot(config.ActivationSkill1Id, config.Skill1UseTimer, config.DelayMinSkill1, config.Skill1UseCondition, config.Skill1ConditionAttacking, config.Skill1SubCondition),
             new ConditionalSkillSlot(config.ActivationSkill2Id, config.Skill2UseTimer, config.DelayMinSkill2, config.Skill2UseCondition, config.Skill2ConditionAttacking, config.Skill2SubCondition),
         ];
+        this._player.AttackAnswered = this.RecordAttackAnswer;
     }
 
     /// <summary>
@@ -229,10 +256,12 @@ public sealed class CombatHandler
         }
 
         byte attackRange = this.GetEffectiveAttackRange();
-        if (!this.IsTargetInAttackRange(this._currentTarget, attackRange))
+        var hasLineOfSight = this._player.HasLineOfSightTo(this._currentTarget);
+        if (!this.IsTargetInAttackRange(this._currentTarget, attackRange) || !hasLineOfSight)
         {
             var isCounterAttack = ReferenceEquals(this._currentTarget, this.GetCounterAttackTarget());
-            if (await this._movementHandler.MoveCloserToTargetAsync(this._currentTarget, attackRange, isCounterAttack).ConfigureAwait(false))
+            var stopRange = hasLineOfSight ? attackRange : DefaultRange;
+            if (await this._movementHandler.MoveCloserToTargetAsync(this._currentTarget, stopRange, isCounterAttack).ConfigureAwait(false))
             {
                 this._approachFailures = 0;
             }
@@ -241,9 +270,9 @@ public sealed class CombatHandler
                 // The target is in (Euclidean) range but no walkable path leads to it - e.g. a monster
                 // across a wall or river. Blacklist it briefly and drop it, so the bot picks another
                 // target (or moves on) instead of standing in front of the obstacle forever.
-                this._unreachableTargetId = this._currentTarget.Id;
-                this._unreachableTargetUntilUtc = this._timeProvider.GetUtcNow().UtcDateTime + this.ShortenForTestRun(UnreachableTargetBlacklistDuration);
-                this._currentTarget = null;
+                var now = this._timeProvider.GetUtcNow().UtcDateTime;
+                this.ExcludeTarget(this._currentTarget.Id, UnreachableTargetBlacklistDuration, now);
+                this.ClearCurrentTargetAndNoHitState();
                 this._approachFailures = 0;
             }
 
@@ -286,7 +315,7 @@ public sealed class CombatHandler
             if (drainSkill is not null)
             {
                 this.RefreshTarget();
-                if (this._currentTarget is not null)
+                if (this._currentTarget is not null && this._player.HasLineOfSightTo(this._currentTarget))
                 {
                     await this.ExecuteAttackAsync(this._currentTarget, drainSkill, false).ConfigureAwait(false);
                 }
@@ -335,12 +364,15 @@ public sealed class CombatHandler
             return;
         }
 
+        var now = this._timeProvider.GetUtcNow().UtcDateTime;
         this._player.Rotation = this._player.GetDirectionTo(target);
-        this._player.LastAttackUtc = DateTime.UtcNow;
+        this._player.LastAttackUtc = now;
+        this.RecordAttackAttempt(target.Id, now);
 
         if (skillEntry?.Skill is not { } skill)
         {
             await this.ExecutePhysicalAttackAsync(target).ConfigureAwait(false);
+            this.CheckNoDamageHitTimeout(target, now);
             return;
         }
 
@@ -352,6 +384,8 @@ public sealed class CombatHandler
         {
             await this.ExecuteTargetedSkillAttackAsync(target, skill).ConfigureAwait(false);
         }
+
+        this.CheckNoDamageHitTimeout(target, now);
     }
 
     private void RefreshTarget()
@@ -360,6 +394,9 @@ public sealed class CombatHandler
         // check and the actual attack); a new tick starts with a fresh choice.
         this._tickBestSkill = null;
         this._tickBestSkillComputed = false;
+
+        var now = this._timeProvider.GetUtcNow().UtcDateTime;
+        this.PruneExpiredExclusions(now);
 
         // Self-defense has priority over farming: a player who recently attacked this bot becomes the
         // target, as long as they are still viable and anywhere near. Without this the bot placidly
@@ -370,29 +407,50 @@ public sealed class CombatHandler
         if (this._config?.UseSelfDefense == true
             && this._player.RecentAggressor is { } aggressor
             && aggressor.IsInRange(this._player.Position, this.HuntingRange * 2)
+            && !this.IsTargetExcluded(aggressor.Id, now)
             && BotPvpRules.IsLegalPvpTarget(this._player, aggressor))
         {
             this._currentTarget = aggressor;
             return;
         }
 
-        if (this._currentTarget is { } t && !this.IsTargetStillValid(t))
+        if (this._currentTarget is { } t && !this.IsTargetStillValid(t, now))
         {
-            this._currentTarget = null;
+            this.ClearCurrentTargetAndNoHitState();
         }
 
-        var targets = this.GetAttackableTargetsInHuntingRange().ToList();
+        var targets = this._targetsBuffer;
+        targets.Clear();
+        this.FillAttackableTargetsInHuntingRange(targets);
+
         if (this._currentTarget is Monster lockedMonster
             && this._player.GetDistanceTo(lockedMonster) >= 5
             && HasMoreThanThirtyPercentHealth(lockedMonster))
         {
-            var meleeThreat = targets
-                .OfType<Monster>()
-                .Where(m => !ReferenceEquals(m, lockedMonster)
-                            && m.GetDistanceTo(this._player) <= 2
-                            && (m.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc))
-                .OrderBy(m => m.GetDistanceTo(this._player))
-                .FirstOrDefault();
+            Monster? meleeThreat = null;
+            double meleeThreatDistance = double.MaxValue;
+            for (var i = 0; i < targets.Count; i++)
+            {
+                if (targets[i] is not Monster m || ReferenceEquals(m, lockedMonster))
+                {
+                    continue;
+                }
+
+                var dist = m.GetDistanceTo(this._player);
+                if (dist > 2 || dist >= meleeThreatDistance)
+                {
+                    continue;
+                }
+
+                if (this.IsTargetExcluded(m.Id, now) || !this._player.HasLineOfSightTo(m))
+                {
+                    continue;
+                }
+
+                meleeThreat = m;
+                meleeThreatDistance = dist;
+            }
+
             if (meleeThreat is not null)
             {
                 this._currentTarget = meleeThreat;
@@ -403,7 +461,7 @@ public sealed class CombatHandler
             && this.IsBot
             && Bots.BotTeamPlay.GetSharedTarget(this._player) is { } sharedTarget
             && targets.Contains(sharedTarget)
-            && (sharedTarget.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc))
+            && !this.IsTargetExcluded(sharedTarget.Id, now))
         {
             // A group fights one monster after the other: the one the player fights comes first.
             this._currentTarget = sharedTarget;
@@ -411,7 +469,7 @@ public sealed class CombatHandler
 
         if (this._currentTarget is null
             && this.GetCounterAttackTarget() is { } counterAttackTarget
-            && (counterAttackTarget.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc))
+            && !this.IsTargetExcluded(counterAttackTarget.Id, now))
         {
             // Long range counter attack: a monster that is hitting the player is fought back first,
             // even when it stands outside of the hunting range (e.g. an archer shooting from afar).
@@ -424,18 +482,29 @@ public sealed class CombatHandler
             // is actually needed - not on every tick of a fight. The counts below stay unfiltered: claimed
             // monsters are still part of the pack an area skill hits.
             var pool = this.IsBot ? this.PreferUnclaimedTargets(targets) : targets;
-            var candidates = pool
-                .Where(m => m.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc)
-                .OrderBy(m => m.GetDistanceTo(this._player))
-                .Take(this.IsBot ? 2 : 1)
-                .ToList();
 
             // A bot chooses randomly among the two nearest candidates instead of strictly the nearest
             // one: with many bots on one ground, deterministic nearest-first makes them all dogpile the
             // same monster and roam as a pack, which looks distinctly bot-like and wastes damage on
             // overkill. A player's own offline session keeps hitting the nearest monster - it is his
             // character's hunting efficiency, not a crowd to camouflage.
-            this._currentTarget = candidates.SelectRandom();
+            // Prefer visible targets first across the unclaimed pool, then the full pool, so a visible
+            // claimed monster is chosen over a hidden unclaimed one. Only when nothing is visible does
+            // it fall back to the nearest hidden (non-excluded) target so PerformAttackAsync can approach it.
+            this._currentTarget = this.SelectNearestEligibleTarget(pool, now, this.IsBot, requireLineOfSight: true);
+            if (this._currentTarget is null && !ReferenceEquals(pool, targets))
+            {
+                this._currentTarget = this.SelectNearestEligibleTarget(targets, now, this.IsBot, requireLineOfSight: true);
+            }
+
+            if (this._currentTarget is null)
+            {
+                this._currentTarget = this.SelectNearestEligibleTarget(pool, now, this.IsBot, requireLineOfSight: false);
+                if (this._currentTarget is null && !ReferenceEquals(pool, targets))
+                {
+                    this._currentTarget = this.SelectNearestEligibleTarget(targets, now, this.IsBot, requireLineOfSight: false);
+                }
+            }
         }
 
         this._nearbyMonsterCount = targets.Count;
@@ -490,21 +559,227 @@ public sealed class CombatHandler
     /// killing (Chaos Castle) the other participants join it - there everyone is opposition, and a
     /// bot which placidly farms monsters while being cut down would be the obvious odd one out.
     /// </summary>
-    private IEnumerable<IAttackable> GetAttackableTargetsInHuntingRange()
+    private void FillAttackableTargetsInHuntingRange(List<IAttackable> buffer)
     {
         if (this._player.CurrentMap is not { } map)
         {
-            return [];
+            return;
         }
 
         var freeForAll = this._player.CurrentMiniGame is { AllowPlayerKilling: true };
-        return map.GetAttackablesInRange(this.OriginPosition, this.HuntingRange)
-            .Where(attackable => attackable switch
+        foreach (var attackable in map.GetAttackablesInRange(this.OriginPosition, this.HuntingRange))
+        {
+            if (attackable is Monster monster)
             {
-                Monster monster => this.IsMonsterAttackable(monster),
-                Player player => freeForAll && this.IsEventRivalAttackable(player),
-                _ => false,
-            });
+                if (this.IsMonsterAttackable(monster))
+                {
+                    buffer.Add(monster);
+                }
+            }
+            else if (freeForAll && attackable is Player player && this.IsEventRivalAttackable(player))
+            {
+                buffer.Add(player);
+            }
+        }
+    }
+
+    private IAttackable? SelectNearestEligibleTarget(List<IAttackable> pool, DateTime now, bool pickFromTopTwo, bool requireLineOfSight)
+    {
+        IAttackable? first = null;
+        double firstDist = double.MaxValue;
+        IAttackable? second = null;
+        double secondDist = double.MaxValue;
+
+        for (var i = 0; i < pool.Count; i++)
+        {
+            var candidate = pool[i];
+            if (this.IsTargetExcluded(candidate.Id, now))
+            {
+                continue;
+            }
+
+            var dist = candidate.GetDistanceTo(this._player);
+            if (pickFromTopTwo)
+            {
+                if (dist >= secondDist)
+                {
+                    continue;
+                }
+            }
+            else if (dist >= firstDist)
+            {
+                continue;
+            }
+
+            // Wall check runs only after the cheaper exclusion and distance bounds checks.
+            if (requireLineOfSight && !this._player.HasLineOfSightTo(candidate))
+            {
+                continue;
+            }
+
+            if (dist < firstDist)
+            {
+                second = first;
+                secondDist = firstDist;
+                first = candidate;
+                firstDist = dist;
+            }
+            else if (pickFromTopTwo && dist < secondDist)
+            {
+                second = candidate;
+                secondDist = dist;
+            }
+        }
+
+        if (!pickFromTopTwo || second is null)
+        {
+            return first;
+        }
+
+        return Rand.NextInt(0, 2) == 0 ? first : second;
+    }
+
+    internal bool IsTargetExcluded(ushort targetId, DateTime now)
+    {
+        return this._excludedTargets is { Count: > 0 } excluded
+               && excluded.TryGetValue(targetId, out var untilUtc)
+               && now < untilUtc;
+    }
+
+    internal int ExcludedTargetCount => this._excludedTargets?.Count ?? 0;
+
+    internal void RecordAttackAnswer(ushort targetId, bool isRealDamage)
+    {
+        if (this._noHitTargetId != targetId)
+        {
+            return;
+        }
+
+        if (isRealDamage)
+        {
+            this._noHitSinceUtc = DateTime.MinValue;
+            this._lastAnswerSinceUtc = DateTime.MinValue;
+        }
+        else
+        {
+            // A miss proves the server is answering attacks on this target, so reset the 5 s
+            // no-answer timer while keeping the 20 s miss-only timer ticking.
+            this._lastAnswerSinceUtc = DateTime.MinValue;
+        }
+    }
+
+    private void RecordAttackAttempt(ushort targetId, DateTime now)
+    {
+        if (this._noHitTargetId != targetId)
+        {
+            this._noHitTargetId = targetId;
+            this._noHitSinceUtc = now;
+            this._lastAnswerSinceUtc = now;
+            this._lastAttackAttemptUtc = now;
+            return;
+        }
+
+        if (this._lastAttackAttemptUtc != DateTime.MinValue
+            && now - this._lastAttackAttemptUtc > AttackAttemptGapReset)
+        {
+            // Pause both timers when ExecuteAttackAsync has not run for > 3 s (stunned, buffing, walking, etc.).
+            this._noHitSinceUtc = now;
+            this._lastAnswerSinceUtc = now;
+        }
+        else
+        {
+            if (this._noHitSinceUtc == DateTime.MinValue)
+            {
+                this._noHitSinceUtc = now;
+            }
+
+            if (this._lastAnswerSinceUtc == DateTime.MinValue)
+            {
+                this._lastAnswerSinceUtc = now;
+            }
+        }
+
+        this._lastAttackAttemptUtc = now;
+    }
+
+    private void CheckNoDamageHitTimeout(IAttackable target, DateTime now)
+    {
+        if (this._noHitTargetId != target.Id)
+        {
+            return;
+        }
+
+        var noAnswerTimedOut = this._lastAnswerSinceUtc != DateTime.MinValue
+                               && now - this._lastAnswerSinceUtc >= this.ShortenForTestRun(NoAnswerTimeout);
+        var missOnlyTimedOut = this._noHitSinceUtc != DateTime.MinValue
+                               && now - this._noHitSinceUtc >= this.ShortenForTestRun(MissOnlyTimeout);
+
+        if (noAnswerTimedOut || missOnlyTimedOut)
+        {
+            this.ExcludeTarget(target.Id, NoDamageHitExcludeDuration, now);
+            if (ReferenceEquals(this._currentTarget, target))
+            {
+                this.ClearCurrentTargetAndNoHitState();
+            }
+            else
+            {
+                this.ResetNoHitState();
+            }
+
+            this._approachFailures = 0;
+        }
+    }
+
+    private void ExcludeTarget(ushort targetId, TimeSpan duration, DateTime now)
+    {
+        this._excludedTargets ??= new Dictionary<ushort, DateTime>();
+        this._excludedTargets[targetId] = now + this.ShortenForTestRun(duration);
+    }
+
+    private void PruneExpiredExclusions(DateTime now)
+    {
+        if (this._excludedTargets is not { Count: > 0 } excluded)
+        {
+            return;
+        }
+
+        List<ushort>? expired = null;
+        foreach (var pair in excluded)
+        {
+            if (now >= pair.Value)
+            {
+                expired ??= this._expiredExclusionScratch ??= new List<ushort>(4);
+                expired.Add(pair.Key);
+            }
+        }
+
+        if (expired is not null)
+        {
+            for (var i = 0; i < expired.Count; i++)
+            {
+                excluded.Remove(expired[i]);
+            }
+
+            expired.Clear();
+        }
+    }
+
+    private void ResetNoHitState()
+    {
+        this._noHitTargetId = 0;
+        this._noHitSinceUtc = DateTime.MinValue;
+        this._lastAnswerSinceUtc = DateTime.MinValue;
+        this._lastAttackAttemptUtc = DateTime.MinValue;
+    }
+
+    private void ClearCurrentTargetAndNoHitState()
+    {
+        if (this._currentTarget is { } current && this._noHitTargetId == current.Id)
+        {
+            this.ResetNoHitState();
+        }
+
+        this._currentTarget = null;
     }
 
     private bool IsEventRivalAttackable(Player target)
@@ -521,7 +796,7 @@ public sealed class CombatHandler
         return target.IsInRange(this._player.Position, range);
     }
 
-    private bool IsTargetStillValid(IAttackable target)
+    private bool IsTargetStillValid(IAttackable target, DateTime now)
     {
         // A player target must stay legal for the whole fight: the self-defense window can expire
         // mid-fight (the player stopped hitting back and ran), and every further strike past that
@@ -532,8 +807,11 @@ public sealed class CombatHandler
         }
 
         return target.IsAlive
+               && ReferenceEquals(target.CurrentMap, this._player.CurrentMap)
+               && ReferenceEquals(this._player.CurrentMap?.GetObject(target.Id), target)
                && !target.IsAtSafezone()
                && !target.IsTeleporting
+               && !this.IsTargetExcluded(target.Id, now)
                && (target.IsInRange(this.OriginPosition, this.HuntingRange)
                    || (target is Monster && target.IsInRange(this._player.Position, this.HuntingRange))
                    || ReferenceEquals(target, this.GetCounterAttackTarget()));
@@ -616,7 +894,11 @@ public sealed class CombatHandler
 
     private async ValueTask ExecutePhysicalAttackAsync(IAttackable target)
     {
-        await target.AttackByAsync(this._player, null, false).ConfigureAwait(false);
+        var hitInfo = await target.AttackByAsync(this._player, null, false).ConfigureAwait(false);
+        if (hitInfo is { } hit)
+        {
+            this.RecordAttackAnswer(target.Id, hit.TotalDamage > 0);
+        }
 
         await this._player.ForEachWorldObserverAsync<IShowAnimationPlugIn>(
             p => p.ShowAnimationAsync(this._player, 120, target, this._player.Rotation),
@@ -647,7 +929,11 @@ public sealed class CombatHandler
 
         foreach (var monster in monstersInRange)
         {
-            await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+            var hitInfo = await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+            if (hitInfo is { } hit)
+            {
+                this.RecordAttackAnswer(monster.Id, hit.TotalDamage > 0);
+            }
         }
 
         // A player target is hit by the area skill as well. Outside of free-for-all events ONLY the
@@ -676,7 +962,11 @@ public sealed class CombatHandler
             if (player.IsAlive && !player.IsAtSafezone()
                 && BotPvpRules.IsLegalPvpTarget(this._player, player))
             {
-                await player.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+                var hitInfo = await player.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+                if (hitInfo is { } hit)
+                {
+                    this.RecordAttackAnswer(player.Id, hit.TotalDamage > 0);
+                }
             }
         }
     }
