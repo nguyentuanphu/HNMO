@@ -5,6 +5,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Network/Server/WSclient.h"
+#include "UI/Hnmo/HnmoEventAlertsWindow.h"
 #include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/QoL/EventsTimetableWindow.h"
@@ -35,14 +36,13 @@ std::filesystem::path EventRemindersPath()
 
 void EnsureEventRemindersLoaded(UI::QoL::EventsTimetableWindow& eventsWin, std::int64_t serverNow)
 {
-    static bool s_remindersLoaded = false;
-    if (s_remindersLoaded)
+    if (eventsWin.AreRemindersLoaded())
         return;
-    s_remindersLoaded = true;
     const std::filesystem::path remindersPath = EventRemindersPath();
     std::error_code ec;
     if (std::filesystem::exists(remindersPath, ec))
         eventsWin.LoadRemindersFromFile(remindersPath, serverNow);
+    eventsWin.MarkRemindersLoaded();
 }
 
 std::string TierName(const std::string& tier)
@@ -774,7 +774,10 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     if (!normalized["events"].empty() && !JsonBool(j, "off"))
     {
         const std::int64_t clientNow = static_cast<std::int64_t>(std::time(nullptr));
-        eventsWin.LoadTimetableJson(normalized.dump(), clientNow, realmKey);
+        if (eventsWin.LoadTimetableJson(normalized.dump(), clientNow, realmKey))
+        {
+            CHnmoEventAlertsWindow::Instance().OnTimetableLoaded(eventsWin, realmKey, now);
+        }
     }
 
     SyncField(b, &TimetableRmlModel::loading, "loading", false);

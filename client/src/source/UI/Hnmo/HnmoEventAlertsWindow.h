@@ -3,11 +3,15 @@
 #include "UI/QoL/EventsTimetableWindow.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -43,6 +47,7 @@ public:
 
     static CHnmoEventAlertsWindow& Instance();
     CHnmoEventAlertsWindow();
+    ~CHnmoEventAlertsWindow();
 
     void Open();
     void Close();
@@ -50,6 +55,7 @@ public:
     bool IsOpen() const { return m_Open; }
     bool IsHostOff() const { return m_HostOff; }
     bool IsSubscribed() const { return m_Subscribed; }
+    bool RemindAtStart() const { return m_RemindAtStart; }
     int LeadTimeMinutes() const { return m_LeadTimeMinutes; }
 
     void ToggleCategory(const std::string& key);
@@ -58,7 +64,7 @@ public:
     void Unsubscribe();
     void SetLeadTimeMinutes(int minutes);
 
-    /// Applies GET /api/website/event-alerts JSON (`off`, `leadTimeMinutes`, `categories`).
+    /// Applies GET /api/website/event-alerts JSON (`off`, `leadTimeMinutes`, `remindAtStart`, `categories`).
     bool ApplyServerConfigJson(std::string_view jsonText);
     void SetConfigFetcher(ConfigFetchFn fetcher) { m_ConfigFetcher = std::move(fetcher); }
     void SetRealmKeyOverride(std::string realmKey);
@@ -70,8 +76,16 @@ public:
     bool SavePrefsToFile(const std::filesystem::path& filePath) const;
     bool LoadPrefsFromFile(const std::filesystem::path& filePath);
 
-    /// Syncs enabled categories to `EventsTimetableWindow` reminders without duplicates.
-    int SyncReminders(UI::QoL::EventsTimetableWindow& eventsWin, std::string_view realmKey, std::int64_t nowServer);
+    /// World-entry lifecycle: loads prefs + saved reminders once per session, starts background config fetch.
+    void EnsureWorldSessionInitialized(UI::QoL::EventsTimetableWindow& eventsWin, std::int64_t nowServer);
+    void OnTimetableLoaded(UI::QoL::EventsTimetableWindow& eventsWin, std::string_view realmKey, std::int64_t nowServer);
+    void StartBackgroundConfigFetch();
+    void TickBackgroundConfig();
+    void ResetSession();
+
+    /// Syncs enabled categories to `EventsTimetableWindow` reminders without duplicates (loads existing reminders first).
+    int SyncReminders(UI::QoL::EventsTimetableWindow& eventsWin, std::string_view realmKey, std::int64_t nowServer,
+                      bool* outSaveOk = nullptr);
 
     /// Season filter (`s6.3`, `s9`, `arena`, `classic`).
     [[nodiscard]] static bool CategoryAllowedInRealm(std::string_view categoryKey, std::string_view realmKey) noexcept;
@@ -92,7 +106,7 @@ private:
     void RefreshLabels();
     void RebuildCategories();
     void EnsurePrefsLoaded();
-    void RefreshServerConfigIfAvailable();
+    void EnsureRemindersLoaded(UI::QoL::EventsTimetableWindow& eventsWin, std::int64_t nowServer);
     void ClearManagedReminders(UI::QoL::EventsTimetableWindow& eventsWin);
     std::string ActiveRealmKey() const;
     std::int64_t CurrentServerNow(const UI::QoL::EventsTimetableWindow& eventsWin) const;
@@ -103,11 +117,21 @@ private:
     bool m_Open = false;
     bool m_HostOff = false;
     bool m_Subscribed = false;
+    bool m_RemindAtStart = false;
     bool m_PrefsLoaded = false;
+    bool m_WorldSessionInit = false;
+    bool m_ConfigFetchStarted = false;
     int m_LeadTimeMinutes = 5;
+    std::string m_SessionRealmKey;
     std::vector<std::string> m_ServerCategories;
     std::vector<std::pair<std::string, bool>> m_Selection;
     std::vector<ManagedReminderKey> m_ManagedReminders;
+
+    std::mutex m_FetchMutex;
+    std::optional<std::string> m_PendingConfigJson;
+    bool m_PendingFetchFailed = false;
+    std::atomic<bool> m_CancelFetch{false};
+    std::thread m_FetchThread;
 
     ConfigFetchFn m_ConfigFetcher;
     std::string m_RealmKeyOverride;

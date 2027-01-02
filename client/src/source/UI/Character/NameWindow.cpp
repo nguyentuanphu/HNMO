@@ -29,6 +29,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Render/Look/CustomVisualsClient.h"
+#include "UI/Hnmo/HnmoEventAlertsWindow.h"
 #include "UI/Hnmo/HnmoInspectWindow.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
@@ -403,8 +404,11 @@ void mu::ui::window::CNameWindow::RenderLabels()
         auto& eventsWin = UI::QoL::GlobalEventsTimetableWindow();
         if (eventsWin.IsFeatureEnabled())
         {
+            auto& eventAlerts = mu::ui::hnmo::CHnmoEventAlertsWindow::Instance();
+            eventAlerts.TickBackgroundConfig();
             const std::int64_t clientNow = static_cast<std::int64_t>(std::time(nullptr));
             const std::int64_t serverNow = eventsWin.GetServerAdjustedNowSeconds(clientNow);
+            eventAlerts.EnsureWorldSessionInitialized(eventsWin, serverNow);
             const bool audioMuted = (g_pOption != nullptr && g_pOption->GetVolumeLevel() <= 0);
 #ifdef _WIN32
             const bool minimized = (g_hWnd != nullptr && IsIconic(g_hWnd) != FALSE);

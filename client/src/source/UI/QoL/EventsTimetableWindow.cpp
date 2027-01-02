@@ -140,6 +140,7 @@ void EventsTimetableWindow::SetFeatureEnabled(bool enabled)
     if (!m_featureEnabled)
     {
         m_windowOpen = false;
+        m_remindersLoaded = false;
         m_events.clear();
         m_reminders.clear();
         m_firedOccurrenceKeys.clear();
@@ -498,6 +499,7 @@ bool EventsTimetableWindow::LoadRemindersFromFile(
     }
 
     m_reminders = std::move(loaded);
+    m_remindersLoaded = true;
     return true;
 }
 

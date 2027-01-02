@@ -162,6 +162,8 @@ public:
     /// Atomic persistence beside config.ini (`event-reminders.json`, <= 50 entries, prunes expired one-shots).
     bool SaveRemindersToFile(const std::filesystem::path& filePath, std::int64_t nowServerUnixSeconds) const;
     bool LoadRemindersFromFile(const std::filesystem::path& filePath, std::int64_t nowServerUnixSeconds);
+    [[nodiscard]] bool AreRemindersLoaded() const noexcept { return m_remindersLoaded; }
+    void MarkRemindersLoaded() noexcept { m_remindersLoaded = true; }
 
     /// Evaluates due reminders exactly once per occurrence key and dispatches toast, chime (!muted), & minimized tray.
     std::vector<DueReminderNotification> PollDueReminders(
@@ -193,6 +195,7 @@ public:
 private:
     bool m_featureEnabled = false;
     bool m_windowOpen = false;
+    bool m_remindersLoaded = false;
     std::string m_realmKey;
     std::string m_cachedEtag;
     std::int64_t m_scheduleRevision = 0;

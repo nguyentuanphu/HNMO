@@ -400,7 +400,57 @@ TEST_CASE("Desktop Event Alerts schedules reminders without duplicates, persists
         CHECK(firedSecond.empty());
     }
 
-    // 6. Season filtering: S6.3, S9, Arena, Classic.
+    // 6. Own reminder survives opening alerts first (before any timetable packet) and a server change.
+    {
+        const auto ownPrefs = tempDir / "ea-own.json";
+        const auto ownReminders = tempDir / "er-own.json";
+        EventsTimetableWindow firstWin;
+        firstWin.SetFeatureEnabled(true);
+        REQUIRE(firstWin.AddOrUpdateReminder("s6.3", "devil_square", nowSec + 3600, 15, false, false));
+        REQUIRE(firstWin.SaveRemindersToFile(ownReminders, nowSec));
+
+        // Simulate restart / server change where memory is empty (`SetFeatureEnabled(false)` resets loaded flag).
+        firstWin.SetFeatureEnabled(false);
+        firstWin.SetFeatureEnabled(true);
+        REQUIRE(firstWin.Reminders().empty());
+
+        CHnmoEventAlertsWindow alertsFirst;
+        alertsFirst.SetEventsWindowOverride(&firstWin);
+        alertsFirst.SetPathsOverride(ownPrefs, ownReminders);
+        alertsFirst.SetRealmKeyOverride("s6.3");
+        alertsFirst.SetNowOverride(nowSec);
+        alertsFirst.SetConfigFetcher([] { return R"({"off":false,"leadTimeMinutes":10,"remindAtStart":true,"categories":["blood_castle"]})"; });
+        alertsFirst.EnsureWorldSessionInitialized(firstWin, nowSec);
+        CHECK(alertsFirst.RemindAtStart());
+        // Player's own reminder must have been loaded BEFORE any save and preserved!
+        bool foundOwn = false;
+        for (const auto& r : firstWin.Reminders())
+        {
+            if (r.eventId == "devil_square" && !r.fromAlertCategory)
+                foundOwn = true;
+        }
+        CHECK(foundOwn);
+
+        // Fetch failure marks hostOff without deleting saved choices.
+        alertsFirst.EnableAlerts();
+        REQUIRE(alertsFirst.IsSubscribed());
+        CHnmoEventAlertsWindow failWin;
+        failWin.SetEventsWindowOverride(&firstWin);
+        failWin.SetPathsOverride(ownPrefs, ownReminders);
+        failWin.SetRealmKeyOverride("s6.3");
+        failWin.SetNowOverride(nowSec);
+        failWin.SetConfigFetcher([] { return std::string{}; });
+        failWin.EnsureWorldSessionInitialized(firstWin, nowSec);
+        CHECK(failWin.IsHostOff());
+        CHECK(failWin.IsSubscribed()); // saved choice kept!
+
+        // eventsTableReminders OFF shows turned-off state, not enabled.
+        firstWin.SetFeatureEnabled(false);
+        failWin.EnableAlerts();
+        CHECK(failWin.ModelForTesting().hostOff);
+    }
+
+    // 7. Season filtering: S6.3, S9, Arena, Classic.
     CHECK(CHnmoEventAlertsWindow::CategoryAllowedInRealm("chaos_castle", "s6.3"));
     CHECK(CHnmoEventAlertsWindow::CategoryAllowedInRealm("chaos_castle", "s9"));
     CHECK_FALSE(CHnmoEventAlertsWindow::CategoryAllowedInRealm("chaos_castle", "classic"));
