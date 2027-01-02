@@ -549,6 +549,25 @@ public class ResetEngineTest
         messages.Verify(m => m.ShowMessageAsync(It.Is<string>(t => t.Contains("not enabled")), It.IsAny<MessageType>()), Times.Never);
     }
 
+    /// <summary>When the database save fails after a reset (e.g. conflict), the JSON counter is not incremented.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ResetOptionsPlugIn_WhenDbSaveFails_DoesNotRecordCounterAsync()
+    {
+        var player = await PlayerAsync().ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 350;
+        player.Attributes[Stats.Resets] = 0;
+        player.TryAddMoney(10_000);
+        var plugIn = new ResetOptionsPlugIn { Configuration = Configuration() };
+        plugIn.SaveForTests = _ => ValueTask.FromResult(false);
+        var beforeLogCount = plugIn.GetEngine().Log(100).Count;
+
+        var ok = await plugIn.ResetAsync(player).ConfigureAwait(false);
+
+        Assert.That(ok, Is.False);
+        Assert.That(plugIn.GetEngine().Log(100).Count, Is.EqualTo(beforeLogCount));
+    }
+
     private static void Do(ResetEngine engine, ResetSubject subject, DateTime nowUtc)
     {
         var plan = engine.PlanReset(subject, nowUtc, ResetSource.Game);

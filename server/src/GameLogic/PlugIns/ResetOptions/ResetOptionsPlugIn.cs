@@ -44,6 +44,9 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     private readonly ConcurrentDictionary<string, byte> _resetsInFlight = new(StringComparer.Ordinal);
 
     private int _running;
+
+    /// <summary>Gets or sets an optional test save delegate replacing <see cref="SaveProgressAsync"/>.</summary>
+    internal Func<Player, ValueTask<bool>>? SaveForTests { get; set; }
     private (ResetOptionsConfiguration Configuration, ResetEngine Engine)? _engine;
 
     /// <inheritdoc />
@@ -429,14 +432,17 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             plan.ResetsAfter,
             player);
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterLevelUpPlugIn>()?.CharacterLeveledUp(player);
-        await SaveProgressAsync(player).ConfigureAwait(false);
-        this.Save();
-        if (isOnline)
+        if (await (this.SaveForTests?.Invoke(player) ?? SaveProgressAsync(player)).ConfigureAwait(false))
         {
-            await player.ShowBlueMessageAsync(IsVietnamese(player)
-                ? $"Tự động reset thành công (lần {plan.ResetsAfter})."
-                : $"Auto reset complete (reset {plan.ResetsAfter}).").ConfigureAwait(false);
-            await this.SendStateAsync(player, false, "auto-reset", ResetResult.Ok).ConfigureAwait(false);
+            this.GetEngine().Record(subject, plan, now, ResetSource.Delegated);
+            this.Save();
+            if (isOnline)
+            {
+                await player.ShowBlueMessageAsync(IsVietnamese(player)
+                    ? $"Tự động reset thành công (lần {plan.ResetsAfter})."
+                    : $"Auto reset complete (reset {plan.ResetsAfter}).").ConfigureAwait(false);
+                await this.SendStateAsync(player, false, "auto-reset", ResetResult.Ok).ConfigureAwait(false);
+            }
         }
 
         return true;
@@ -479,11 +485,12 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
 
     private static bool IsVietnamese(Player player) => player.Culture.TwoLetterISOLanguageName == "vi";
 
-    private static async ValueTask SaveProgressAsync(Player player)
+    private static async ValueTask<bool> SaveProgressAsync(Player player)
     {
         try
         {
             await player.SaveProgressAsync().ConfigureAwait(false);
+            return true;
         }
         catch (PersistenceConflictException ex)
         {
@@ -491,10 +498,12 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             // everything the player does from now on would be lost: the character is loaded as it was before the reset.
             player.Logger.LogWarning(ex, "Resets: the save of {Player} was refused after the reset; disconnecting without a save.", player);
             player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+            return false;
         }
         catch (Exception ex)
         {
             player.Logger.LogWarning(ex, "Resets: couldn't save {Player} right after the reset; the periodic save will retry.", player);
+            return true;
         }
     }
 
@@ -545,7 +554,6 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         TopRacesPlugIn.ObserveCharacter(player.GameContext, subject.CharacterId, subject.Name, subject.Login, subject.Class, subject.Level, subject.Resets);
         ResetApplier.Apply(player.SelectedCharacter!, plan, keepBuild, player.GameContext.ExperienceTable, a => attributes[a], (a, v) => attributes[a] = v);
         player.Inventory?.AsInventoryStorage?.RefreshEquippedPowerUps();
-        this.GetEngine().Record(subject, plan, now, source);
         CatchupCapPlugIn.Get(player.GameContext)?.GetEngine().ObserveResets(subject.Name, plan.ResetsAfter, now);
         TopRacesPlugIn.ObserveCharacter(player.GameContext, subject.CharacterId, subject.Name, subject.Login, subject.Class, plan.LevelAfter, plan.ResetsAfter);
     }
@@ -622,9 +630,6 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
 
         this.Change(player, subject, plan, false, now, ResetSource.Game);
         player.Logger.LogInformation("Resets: {Player} did {Kind} (resets {Resets}, relifes {Relifes}).", player, kind, plan.ResetsAfter, plan.RelifesAfter);
-        this.Save();
-        await Show(ResetTexts.ResultText(plan, vietnamese, names, true)).ConfigureAwait(false);
-        await this.SendStateAsync(player, false, kind, ResetResult.Ok).ConfigureAwait(false);
 
         var configuration = engine.Configuration;
         if (configuration.LogOut)
@@ -639,12 +644,28 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
                 player.Rotation = gate.Direction;
             }
 
-            await SaveProgressAsync(player).ConfigureAwait(false);
+            if (!await (this.SaveForTests?.Invoke(player) ?? SaveProgressAsync(player)).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            this.GetEngine().Record(subject, plan, now, ResetSource.Game);
+            this.Save();
+            await Show(ResetTexts.ResultText(plan, vietnamese, names, true)).ConfigureAwait(false);
+            await this.SendStateAsync(player, false, kind, ResetResult.Ok).ConfigureAwait(false);
             await this._logoutAction.LogoutAsync(player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
             return true;
         }
 
-        await SaveProgressAsync(player).ConfigureAwait(false);
+        if (!await (this.SaveForTests?.Invoke(player) ?? SaveProgressAsync(player)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        this.GetEngine().Record(subject, plan, now, ResetSource.Game);
+        this.Save();
+        await Show(ResetTexts.ResultText(plan, vietnamese, names, true)).ConfigureAwait(false);
+        await this.SendStateAsync(player, false, kind, ResetResult.Ok).ConfigureAwait(false);
         if (configuration.MoveHome && character.CharacterClass?.HomeMap is { } homeMap
             && await player.GameContext.GetMapAsync((ushort)homeMap.Number).ConfigureAwait(false) is { SafeZoneSpawnGate: { } spawnGate })
         {
