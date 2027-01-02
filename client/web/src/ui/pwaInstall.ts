@@ -1,6 +1,7 @@
 // PWA install prompt, iOS Add-to-Home-Screen hint, and service worker update banner.
 // Safe on non-secure origins (e.g. HTTP over LAN/Tailscale) where navigator.serviceWorker is absent.
 
+import { leavePageReload } from './leaveGuard.js';
 import { currentLanguage } from '../i18n.js';
 import { ensureGameArt } from './gameArt.js';
 
@@ -98,7 +99,7 @@ export function showSwUpdateBanner(): void {
   reloadBtn.textContent = vi ? 'Tải lại' : 'Reload';
   reloadBtn.style.cssText = 'padding:0 10px;font-weight:600;cursor:pointer;';
   reloadBtn.addEventListener('click', () => {
-    window.location.reload();
+    leavePageReload();
   });
 
   const closeBtn = document.createElement('button');
