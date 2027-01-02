@@ -16,6 +16,7 @@ using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Seasons;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// 32-slot (8x4) event-bag storage per character per realm.
@@ -37,17 +38,25 @@ public sealed class EventBagService
     private static readonly ConditionalWeakTable<IGameContext, EventBagService> ContextServices = new();
 
     private readonly IHnmoStateStore _stateStore;
+    private readonly ILogger? _logger;
     private readonly ConcurrentDictionary<Guid, TokenBucket> _buckets = new();
+    private bool _configurationReadFailed;
+    private bool _loggedReadFailure;
 
     /// <summary>Initializes a new instance of the <see cref="EventBagService"/> class.</summary>
     /// <param name="stateStore">The persistent state store.</param>
     /// <param name="configuration">Optional configuration (defaults to disabled, Season 9 only).</param>
-    public EventBagService(IHnmoStateStore? stateStore = null, EventBagConfiguration? configuration = null)
+    /// <param name="logger">Optional logger for startup read diagnostics.</param>
+    public EventBagService(IHnmoStateStore? stateStore = null, EventBagConfiguration? configuration = null, ILogger? logger = null)
     {
         this._stateStore = stateStore ?? FileHnmoStateStore.Instance;
         this.Configuration = configuration ?? new EventBagConfiguration();
+        this._logger = logger;
         this.LoadConfiguration();
     }
+
+    /// <summary>Gets a value indicating whether loading persisted host switches failed at startup (protecting the file from overwrite).</summary>
+    public bool ConfigurationReadFailed => this._configurationReadFailed;
 
     /// <summary>Gets or sets the event-bag configuration.</summary>
     public EventBagConfiguration Configuration { get; set; }
@@ -86,6 +95,7 @@ public sealed class EventBagService
         try
         {
             var state = this._stateStore.Read<EventBagState>(this.Configuration.FileName, SectionKey);
+            this._configurationReadFailed = false;
             if (state is null)
             {
                 return;
@@ -101,16 +111,32 @@ public sealed class EventBagService
                 this.Configuration.RestrictToSeasonNine = restrictToSeasonNine;
             }
         }
-#pragma warning disable CA1031 // Missing or unreadable state file keeps safe defaults on startup.
-        catch
+#pragma warning disable CA1031 // Missing or unreadable state file keeps safe defaults on startup without crashing.
+        catch (Exception ex)
 #pragma warning restore CA1031
         {
+            this._configurationReadFailed = true;
+            if (!this._loggedReadFailure)
+            {
+                this._loggedReadFailure = true;
+                this._logger?.LogWarning(ex, "Could not read event bag switches from '{FileName}'; using safe defaults and refusing to overwrite the unreadable file.", this.Configuration.FileName);
+            }
         }
     }
 
-    /// <summary>Persists the two event-bag host switches so they survive restarts without touching stored entries.</summary>
-    public void SaveConfiguration()
+    /// <summary>
+    /// Persists the two event-bag host switches so they survive restarts without touching stored entries.
+    /// Refuses to overwrite the file if reading the previous state failed at startup.
+    /// </summary>
+    /// <returns><c>true</c> if persisted; <c>false</c> if skipped because startup read failed.</returns>
+    public bool SaveConfiguration()
     {
+        if (this._configurationReadFailed)
+        {
+            this._logger?.LogWarning("Skipped saving event bag switches to '{FileName}' because the existing state could not be read at startup.", this.Configuration.FileName);
+            return false;
+        }
+
         var enabled = this.Configuration.Enabled;
         var restrictToSeasonNine = this.Configuration.RestrictToSeasonNine;
         this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
@@ -120,6 +146,7 @@ public sealed class EventBagService
             next.RestrictToSeasonNine = restrictToSeasonNine;
             return next;
         });
+        return true;
     }
 
     /// <summary>Lists current event-bag entries (slots 0–31) for <paramref name="player"/>.</summary>
