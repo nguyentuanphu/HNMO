@@ -77,14 +77,26 @@ public sealed class LiveEvents3dController : ControllerBase
     /// <param name="roomId">The active room ID.</param>
     /// <returns>Framed binary/JSON stream or refusal status code.</returns>
     [HttpGet("stream")]
-    [AllowAnonymous]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task StreamAsync([FromQuery] string realm, [FromQuery] string roomId)
     {
         this.Response.Headers.CacheControl = "no-store";
-        var isAuthenticated = this.User?.Identity?.IsAuthenticated == true
+
+        // Never trust X-HNMO-Player-Login unless the caller itself is authenticated (bridge API key or AdminPanel operator).
+        if (this.User?.Identity?.IsAuthenticated != true)
+        {
+            this.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await this.Response.WriteAsJsonAsync(new { error = "unauthorized" }, this.HttpContext.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
+        var isApiKeyClient = this.User.HasClaim(c => c.Type == "hnmo:api-client-id")
+            || string.Equals(this.User.Identity.AuthenticationType, "HNMO.ApiKey", StringComparison.OrdinalIgnoreCase);
+        var hasPlayerSession = !isApiKeyClient
             || !string.IsNullOrWhiteSpace(this.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault());
+
         var isLinked = HNMO.GameLogic.HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view");
-        var join = EventSpectatorFanoutHub.Default.Join(realm ?? string.Empty, roomId ?? string.Empty, isAuthenticated, isLinked);
+        var join = EventSpectatorFanoutHub.Default.Join(realm ?? string.Empty, roomId ?? string.Empty, isAuthenticated: hasPlayerSession, isHostLinked: isLinked);
         if (!join.Accepted || join.Subscription is null)
         {
             this.Response.StatusCode = join.ErrorCode switch

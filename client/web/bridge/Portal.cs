@@ -1253,6 +1253,19 @@ internal sealed class Portal(
             return;
         }
 
+        if (!IsBrowserOriginAllowed(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        var token = context.Request.Cookies[WebsiteSessions.CookieName];
+        if (token is null || !this._sessions.TryGet(token, out var session))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status401Unauthorized, "unauthorized").ConfigureAwait(false);
+            return;
+        }
+
         var realm = context.Request.Query["realm"].ToString().Trim();
         var roomId = context.Request.Query["roomId"].ToString().Trim();
         if (string.IsNullOrEmpty(realm) || string.IsNullOrEmpty(roomId))
@@ -1261,9 +1274,16 @@ internal sealed class Portal(
             return;
         }
 
-        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out _, out _))
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out _))
         {
             await AnswerLiveErrorAsync(context, StatusCodes.Status404NotFound, "room_not_found").ConfigureAwait(false);
+            return;
+        }
+
+        var apiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status503ServiceUnavailable, LiveErrorCodes.SpectatorStreamUnavailable).ConfigureAwait(false);
             return;
         }
 
@@ -1272,6 +1292,11 @@ internal sealed class Portal(
         opening.CancelAfter(TimeSpan.FromSeconds(10));
         var upstreamUrl = $"api/website/live-events/stream?realm={Uri.EscapeDataString(realm)}&roomId={Uri.EscapeDataString(roomId)}";
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(baseUrlOverride ?? options.EffectiveApiBaseUrl), upstreamUrl));
+        request.Headers.Add("X-Api-Key", apiKey);
+        request.Headers.Add("X-HNMO-Player-Login", session.LoginName);
+        request.Headers.Add(
+            "X-HNMO-Auth-Method",
+            session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, opening.Token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
