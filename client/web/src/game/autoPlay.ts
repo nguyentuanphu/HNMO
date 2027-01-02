@@ -19,7 +19,7 @@ const PICKUP_REQUEST_RETRY_SECONDS = 3;
 const TARGET_RETRY_SECONDS = 15;
 const TARGET_NO_HIT_TIMEOUT_MS = 5000;
 const TARGET_MISS_ONLY_TIMEOUT_MS = 20000;
-const ATTACK_PAUSE_RESET_MS = 1000;
+const ATTACK_PAUSE_RESET_MS = 3000;
 const MAX_PICKUP_REQUESTS = 3;
 const DEFAULT_DURABILITY_THRESHOLD = 50;
 const MAX_NOT_READY_ATTEMPTS = 4;
@@ -410,7 +410,7 @@ export class AutoPlay {
   // Anti-stuck safety net (matches desktop CMuHelper 3d79d046b):
   // - 5 s without any server answer -> drop target for 15 s
   // - 20 s with misses only (damage === 0) -> drop target for 15 s
-  // - when no attack is made for > 1 s (loot/buff/heal), the clock rests.
+  // - when no attack is made for > 3 s (loot/buff/heal), the clock rests (combos leave up to 2 s between casts).
   private checkAntiStuck(now: number): void {
     const target = this.currentTarget;
     if (!target || target.dead) {
