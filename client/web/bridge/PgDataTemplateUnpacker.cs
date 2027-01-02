@@ -43,6 +43,7 @@ internal sealed record PgDataUnpackResult(
 internal static class PgDataTemplateUnpacker
 {
     public const string ReadyMarkerFileName = "hnmo-template.ready";
+    public static readonly TimeSpan DefaultSingleUserTimeout = TimeSpan.FromSeconds(30);
     private const long ExtraSafetyMarginBytes = 256L * 1024 * 1024;
 
     // PostgreSQL doesn't start when pg_hba.conf begins with a byte order mark.
@@ -206,7 +207,7 @@ internal static class PgDataTemplateUnpacker
                 await rotatePasswordAsync(stagingDir, freshPassword, cancellationToken).ConfigureAwait(false);
             }
 
-            await WriteHardenedConfigAsync(stagingDir, configDir, freshPassword, installId, cancellationToken).ConfigureAwait(false);
+            await WriteHardenedConfigAsync(stagingDir, cancellationToken).ConfigureAwait(false);
 
             // Write the finish marker LAST inside staging so a power cut mid-setup falls back to clean initdb.
             await File.WriteAllTextAsync(
@@ -256,6 +257,49 @@ internal static class PgDataTemplateUnpacker
     }
 
     /// <summary>
+    /// Builds the SQL executed in <c>postgres --single</c> mode to disable template login and create the
+    /// local <c>postgres</c> superuser with a freshly generated password.
+    /// </summary>
+    internal static string BuildRotateRoleSql(string newPassword)
+    {
+        var escapedPassword = newPassword.Replace("'", "''", StringComparison.Ordinal);
+        return
+            "ALTER ROLE hnmo_bootstrap WITH NOLOGIN;\n" +
+            $"CREATE ROLE postgres WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD '{escapedPassword}';\n";
+    }
+
+    /// <summary>
+    /// Builds hardened <c>pg_hba.conf</c> content using <c>scram-sha-256</c> only (zero <c>trust</c> rules).
+    /// Non-Windows platforms also include a <c>local</c> Unix socket rule.
+    /// </summary>
+    internal static string BuildPgHbaContent(bool isWindows)
+    {
+        var sb = new StringBuilder();
+        sb.Append("# HNMO hardened loopback-only authentication\n");
+        if (!isWindows)
+        {
+            sb.Append("local   all             all                                     scram-sha-256\n");
+        }
+
+        sb.Append("host    all             all             127.0.0.1/32            scram-sha-256\n");
+        sb.Append("host    all             all             ::1/128                 scram-sha-256\n");
+        return sb.ToString();
+    }
+
+    /// <summary>Returns an error message if <c>postgres --single</c> exited non-zero or emitted ERROR/FATAL.</summary>
+    internal static string? DetectSingleUserFailure(int exitCode, string stderr)
+    {
+        if (exitCode != 0
+            || stderr.Contains("ERROR:", StringComparison.Ordinal)
+            || stderr.Contains("FATAL:", StringComparison.Ordinal))
+        {
+            return $"postgres --single failed (exit {exitCode}): {stderr.Trim()}";
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Sets the bootstrap superuser password using PostgreSQL single-user mode (<c>postgres --single</c>),
     /// so no network port is opened and trust auth is never enabled. Never logs or prints the password.
     /// </summary>
@@ -263,13 +307,11 @@ internal static class PgDataTemplateUnpacker
         string postgresExe,
         string pgDataDir,
         string newPassword,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? timeout = null)
     {
-        var escapedPassword = newPassword.Replace("'", "''", StringComparison.Ordinal);
-        var rotatedTemplatePw = GenerateFreshPassword().Replace("'", "''", StringComparison.Ordinal);
-        var sql =
-            $"ALTER USER hnmo_bootstrap WITH PASSWORD '{rotatedTemplatePw}';\n" +
-            $"CREATE ROLE postgres WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD '{escapedPassword}';\n";
+        var effectiveTimeout = timeout ?? DefaultSingleUserTimeout;
+        var sql = BuildRotateRoleSql(newPassword);
 
         var psi = new System.Diagnostics.ProcessStartInfo
         {
@@ -282,26 +324,32 @@ internal static class PgDataTemplateUnpacker
         };
         psi.ArgumentList.Add("--single");
         psi.ArgumentList.Add("-D");
-        psi.ArgumentList.Add(pgDataDir);
+        psi.ArgumentList.Add(DatabasePath.For(pgDataDir));
         psi.ArgumentList.Add("postgres");
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(effectiveTimeout);
+        var ct = timeoutCts.Token;
 
         using var proc = System.Diagnostics.Process.Start(psi)
             ?? throw new InvalidOperationException("Could not start postgres --single to rotate template password.");
         try
         {
-            await proc.StandardInput.WriteAsync(sql).ConfigureAwait(false);
+            await proc.StandardInput.WriteAsync(sql.AsMemory(), ct).ConfigureAwait(false);
             proc.StandardInput.Close();
-            var stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);
-            var stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
-            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
             _ = await stdoutTask.ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
-            if (proc.ExitCode != 0
-                || stderr.Contains("ERROR:", StringComparison.Ordinal)
-                || stderr.Contains("FATAL:", StringComparison.Ordinal))
+            if (DetectSingleUserFailure(proc.ExitCode, stderr) is { } failure)
             {
-                throw new InvalidOperationException($"postgres --single failed (exit {proc.ExitCode}): {stderr.Trim()}");
+                throw new InvalidOperationException(failure);
             }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"postgres --single timed out after {effectiveTimeout.TotalSeconds:0.#}s.");
         }
         finally
         {
@@ -367,42 +415,10 @@ internal static class PgDataTemplateUnpacker
 
     private static async Task WriteHardenedConfigAsync(
         string stagingDir,
-        string configDir,
-        string freshPassword,
-        string installId,
         CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(configDir);
-
         // Enforce loopback-only scram-sha-256 authentication (zero trust rules).
-        string pgHba =
-            "# HNMO hardened loopback-only authentication\n" +
-            "host    all             all             127.0.0.1/32            scram-sha-256\n" +
-            "host    all             all             ::1/128                 scram-sha-256\n";
+        string pgHba = BuildPgHbaContent(OperatingSystem.IsWindows());
         await File.WriteAllTextAsync(Path.Combine(stagingDir, "pg_hba.conf"), pgHba, Utf8WithoutBom, cancellationToken).ConfigureAwait(false);
-
-        var creds = JsonSerializer.Serialize(new
-        {
-            installId,
-            databaseUser = "hnmo_bootstrap",
-            databasePassword = freshPassword,
-            rotatedUtc = DateTimeOffset.UtcNow,
-        });
-        string credsPath = Path.Combine(configDir, "pg-credentials.json");
-        string credsTmp = credsPath + ".tmp";
-        await File.WriteAllTextAsync(credsTmp, creds, Utf8WithoutBom, cancellationToken).ConfigureAwait(false);
-        File.Move(credsTmp, credsPath, overwrite: true);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            try
-            {
-                File.SetUnixFileMode(credsPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-            catch
-            {
-                // Ignore if filesystem does not support POSIX permissions.
-            }
-        }
     }
 }

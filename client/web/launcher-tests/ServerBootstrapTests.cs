@@ -86,6 +86,7 @@ public sealed class ServerBootstrapTests
         Assert.That(pgHba, Does.Contain("scram-sha-256"));
         Assert.That(pgHba, Does.Not.Contain("trust"));
         Assert.That(File.ReadAllBytes(Path.Combine(pg1, "pg_hba.conf"))[0], Is.EqualTo((byte)'#'), "PostgreSQL doesn't start with a byte order mark in this file");
+        Assert.That(File.Exists(Path.Combine(cfg1, "pg-credentials.json")), Is.False, "Unused pg-credentials.json must not be written.");
 
         // Existing PG_VERSION must never be overwritten.
         var existingRes = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, pg1, cfg1, "16.4", 2L * 1024 * 1024 * 1024);
@@ -118,6 +119,107 @@ public sealed class ServerBootstrapTests
 
         var second = EmptySchemaRecoveryGuard.Evaluate(0, 0, 0, true, stateDir);
         Assert.That(second.Action, Is.EqualTo(EmptySchemaRecoveryAction.RetryLimitReached));
+    }
+
+    [Test]
+    public void BuildRotateRoleSql_SetsBootstrapNoLogin_And_EscapesQuotes()
+    {
+        string sql = PgDataTemplateUnpacker.BuildRotateRoleSql("pa'ss");
+        Assert.That(sql, Does.Contain("ALTER ROLE hnmo_bootstrap WITH NOLOGIN;"));
+        Assert.That(sql, Does.Contain("CREATE ROLE postgres WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD 'pa''ss';"));
+    }
+
+    [Test]
+    public void BuildPgHbaContent_IncludesLocalRuleOnNonWindows()
+    {
+        string linuxHba = PgDataTemplateUnpacker.BuildPgHbaContent(isWindows: false);
+        Assert.That(linuxHba, Does.Contain("local   all             all                                     scram-sha-256"));
+        Assert.That(linuxHba, Does.Contain("127.0.0.1/32"));
+        Assert.That(linuxHba, Does.Contain("::1/128"));
+        Assert.That(linuxHba, Does.Not.Contain("trust"));
+
+        string windowsHba = PgDataTemplateUnpacker.BuildPgHbaContent(isWindows: true);
+        Assert.That(windowsHba, Does.Not.Contain("local   all"));
+        Assert.That(windowsHba, Does.Contain("127.0.0.1/32"));
+        Assert.That(windowsHba, Does.Contain("::1/128"));
+    }
+
+    [Test]
+    public async Task TryUnpackAsync_WhenPasswordRotationFails_DoesNotWriteReadyMarker_And_FallsBack()
+    {
+        string templateDir = this.CreateTestTemplate("16.4");
+        string pgDir = Path.Combine(this._tempDir, "fail-rotate", "pgdata");
+        string cfgDir = Path.Combine(this._tempDir, "fail-rotate", "config");
+
+        Assert.That(PgDataTemplateUnpacker.DetectSingleUserFailure(0, "ERROR: syntax error"), Is.Not.Null);
+        Assert.That(PgDataTemplateUnpacker.DetectSingleUserFailure(0, "FATAL: password authentication failed"), Is.Not.Null);
+        Assert.That(PgDataTemplateUnpacker.DetectSingleUserFailure(1, string.Empty), Is.Not.Null);
+        Assert.That(PgDataTemplateUnpacker.DetectSingleUserFailure(0, "PostgreSQL stand-alone backend 16.4"), Is.Null);
+
+        var res = await PgDataTemplateUnpacker.TryUnpackAsync(
+            templateDir,
+            pgDir,
+            cfgDir,
+            "16.4",
+            2L * 1024 * 1024 * 1024,
+            rotatePasswordAsync: (_, _, _) => throw new InvalidOperationException("FATAL: rotation failed"));
+
+        Assert.That(res.UsedTemplate, Is.False);
+        Assert.That(res.FallbackToLiveInit, Is.True);
+        Assert.That(File.Exists(Path.Combine(pgDir, PgDataTemplateUnpacker.ReadyMarkerFileName)), Is.False);
+        Assert.That(Directory.Exists(pgDir + ".staging"), Is.False);
+        Assert.That(File.Exists(Path.Combine(cfgDir, "pg-credentials.json")), Is.False);
+    }
+
+    [Test]
+    public async Task TryUnpackAsync_HandlesInterruptedPartialDirectoriesSafely()
+    {
+        string templateDir = this.CreateTestTemplate("16.4");
+
+        // Partial pgdata directory without ready marker must not be overwritten.
+        string partialPg = Path.Combine(this._tempDir, "partial", "pgdata");
+        string partialCfg = Path.Combine(this._tempDir, "partial", "config");
+        Directory.CreateDirectory(partialPg);
+        string sentinelPath = Path.Combine(partialPg, "partial.tmp");
+        File.WriteAllText(sentinelPath, "interrupted");
+
+        var refused = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, partialPg, partialCfg, "16.4", 2L * 1024 * 1024 * 1024);
+        Assert.That(refused.UsedTemplate, Is.False);
+        Assert.That(refused.FallbackToLiveInit, Is.False);
+        Assert.That(File.Exists(sentinelPath), Is.True);
+        Assert.That(File.Exists(Path.Combine(partialPg, PgDataTemplateUnpacker.ReadyMarkerFileName)), Is.False);
+
+        // Leftover staging directory from an interrupted unpack is cleaned up cleanly on retry.
+        string retryPg = Path.Combine(this._tempDir, "retry", "pgdata");
+        string retryCfg = Path.Combine(this._tempDir, "retry", "config");
+        Directory.CreateDirectory(retryPg + ".staging");
+        File.WriteAllText(Path.Combine(retryPg + ".staging", "stale.tmp"), "stale");
+
+        var retried = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, retryPg, retryCfg, "16.4", 2L * 1024 * 1024 * 1024);
+        Assert.That(retried.UsedTemplate, Is.True);
+        Assert.That(File.Exists(Path.Combine(retryPg, PgDataTemplateUnpacker.ReadyMarkerFileName)), Is.True);
+        Assert.That(File.Exists(Path.Combine(retryPg, "stale.tmp")), Is.False);
+    }
+
+    private string CreateTestTemplate(string postgresVersion)
+    {
+        string templateDir = Path.Combine(this._tempDir, $"template-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(templateDir);
+        string archivePath = Path.Combine(templateDir, "pgdata-template.tar.zst");
+
+        long uncompressedBytes = CreateMinimalTarZst(archivePath, "PG_VERSION", "16\n");
+        string sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archivePath))).ToLowerInvariant();
+        File.WriteAllText(Path.Combine(templateDir, "pgdata-template.meta.json"), JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            postgresVersion,
+            archiveFile = "pgdata-template.tar.zst",
+            sha256,
+            uncompressedBytes = Math.Max(4096, uncompressedBytes * 4),
+            hnmoVersion = "1.1.0",
+        }));
+
+        return templateDir;
     }
 
     private static long CreateMinimalTarZst(string archivePath, string fileName, string content)
