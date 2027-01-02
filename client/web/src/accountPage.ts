@@ -1104,7 +1104,11 @@ async function showSignedIn(): Promise<void> {
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
   void ensurePlayModule();
   void ensureIntegrations();
-  if (credentials && snapshot?.loginName) void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
+  const wantsAfkCompanion = /^#afk-companion(\/|$)/.test(location.hash) || new URLSearchParams(location.search).get('section') === 'afk-companion';
+  const afkProbe = (credentials && snapshot?.loginName)
+    ? ensureAfkCompanion().then(c => c.probe()).catch(() => {})
+    : null;
+  if (wantsAfkCompanion && afkProbe) await afkProbe;
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   await openSection(sectionFromHash());
 }
