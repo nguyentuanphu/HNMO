@@ -115,7 +115,11 @@ public class TopUpMilestonesPlugIn :
             player.Logger.LogInformation("Top-up milestones: {Player} claimed step {StepId}.", player, outcome.Step?.Id);
             if (outcome.CoinGrant is { } grant)
             {
-                await MissionCoinGranter.GrantAsync(player.GameContext, grant, TopUpMilestoneEngine.GrantedBy).ConfigureAwait(false);
+                var coinResult = await MissionCoinGranter.GrantOnceAsync(player.GameContext, grant, TopUpMilestoneEngine.GrantedBy).ConfigureAwait(false);
+                if (coinResult is not (CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted))
+                {
+                    player.Logger.LogWarning("Top-up milestones: coin grant {Reference} for {Player} returned {Result}.", grant.Reference, player, coinResult);
+                }
             }
 
             await this.DeliverOwedAsync(player).ConfigureAwait(false);
@@ -217,30 +221,38 @@ public class TopUpMilestonesPlugIn :
         }
 
         var engine = this.GetEngine();
-        var keep = new List<GiftCodeOwedReward>();
+        var owedList = engine.PeekOwed(login);
         var given = 0;
-        foreach (var reward in engine.TakeOwed(login))
+        var left = 0;
+        for (var i = 0; i < owedList.Count; i++)
         {
+            var reward = owedList[i];
             try
             {
-                if (await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false))
+                var outcome = await GiftCodeRewards.GiveGoodsOnceAsync(player, reward).ConfigureAwait(false);
+                if (outcome == GiveOutcome.Given)
                 {
+                    engine.CompleteOwed(login, reward.Reference);
                     given++;
+                }
+                else if (outcome == GiveOutcome.Unknown)
+                {
+                    left += owedList.Count - i;
+                    break;
                 }
                 else
                 {
-                    keep.Add(reward);
+                    left++;
                 }
             }
             catch (Exception ex)
             {
                 player.Logger.LogWarning(ex, "Top-up milestones: failed delivering owed reward {Reference} to {Player}.", reward.Reference, player);
-                keep.Add(reward);
+                left++;
             }
         }
 
-        engine.ReturnOwed(login, keep);
-        return (given, keep.Count);
+        return (given, left);
     }
 
     private void Save()
