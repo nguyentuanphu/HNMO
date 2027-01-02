@@ -37,6 +37,7 @@ public partial class BotsSettings : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _botMonitorAvailable;
+    private bool _resetsEnabled;
 
     [Inject]
     private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
@@ -93,10 +94,12 @@ public partial class BotsSettings : ComponentBase
 
             this._mostCharactersPerAccount = gameConfiguration?.MaximumCharactersPerAccount ?? 0;
             this._maxLevel = gameConfiguration?.MaximumLevel is > 0 ? gameConfiguration.MaximumLevel : 400;
+            this._resetsEnabled = false;
             this._maxResets = 0;
             var resetRow = gameConfiguration?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(ResetFeaturePlugIn).GUID);
             if (resetRow is { IsActive: true })
             {
+                this._resetsEnabled = true;
                 var resetCfg = resetRow.GetConfiguration<ResetConfiguration>(new ByDataSourceReferenceHandler(this.GameConfigurationSource));
                 this._maxResets = resetCfg?.ResetLimit is > 0 ? resetCfg.ResetLimit.Value : 0;
             }

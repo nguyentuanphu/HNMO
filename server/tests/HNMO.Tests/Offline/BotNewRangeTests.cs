@@ -120,6 +120,31 @@ public sealed class BotNewRangeTests
             Assert.That(profile.GetSeededResets(50), Is.InRange(5, 15));
         }
 
+        // Explicitly cover the 3 server states: off / on without limit / on with limit 10.
+        Assert.Multiple(() =>
+        {
+            // Resets OFF -> always 0.
+            Assert.That(normal.GetEffectiveResetRange(null, resetsEnabled: false), Is.EqualTo((0, 0)));
+            Assert.That(profile.GetSeededResets(null, resetsEnabled: false), Is.EqualTo(0));
+
+            // Resets ON without a limit (default server config: ResetLimit == null) -> honors host numbers.
+            Assert.That(normal.GetEffectiveResetRange(null, resetsEnabled: true), Is.EqualTo((5, 15)));
+            Assert.That(swapped.GetEffectiveResetRange(null, resetsEnabled: true), Is.EqualTo((10, 20)));
+            // Only "from" filled without a limit -> exactly that number.
+            Assert.That(onlyMin.GetEffectiveResetRange(null, resetsEnabled: true), Is.EqualTo((12, 12)));
+            Assert.That(onlyMax.GetEffectiveResetRange(null, resetsEnabled: true), Is.EqualTo((0, 8)));
+
+            // Resets ON with limit 10 -> clamped to 10.
+            Assert.That(normal.GetEffectiveResetRange(10, resetsEnabled: true), Is.EqualTo((5, 10)));
+            Assert.That(onlyMin.GetEffectiveResetRange(10, resetsEnabled: true), Is.EqualTo((10, 10)));
+        });
+
+        for (var i = 0; i < 25; i++)
+        {
+            Assert.That(profile.GetSeededResets(null, resetsEnabled: true), Is.InRange(5, 15));
+            Assert.That(profile.GetSeededResets(10, resetsEnabled: true), Is.InRange(5, 10));
+        }
+
         Assert.That(profile.GetSeededResets(0), Is.EqualTo(0));
     }
 

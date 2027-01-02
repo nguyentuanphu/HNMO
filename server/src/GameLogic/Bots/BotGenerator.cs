@@ -122,7 +122,8 @@ internal sealed class BotGenerator
         // max-reset characters), not a population uniformly starting from zero. Only possible when the
         // configuration bounds the resets; unlimited-reset servers keep unseeded bots.
         var resetConfiguration = BotResetHandler.GetResetConfiguration(this._gameContext);
-        var maxSeededResets = resetConfiguration?.ResetLimit is > 0 ? resetConfiguration.ResetLimit.Value : 0;
+        var resetsEnabled = resetConfiguration is not null;
+        int? resetLimit = resetConfiguration?.ResetLimit is > 0 ? resetConfiguration.ResetLimit.Value : null;
 
         using var context = this._gameContext.PersistenceContextProvider.CreateNewPlayerContext(this._gameContext.Configuration);
         var reservedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -178,7 +179,7 @@ internal sealed class BotGenerator
             {
                 var characterClass = classQueue.Count > 0 ? classQueue.Dequeue() : creatableClasses.SelectRandom()!;
                 var level = profile.GetStartLevel(minLevel, maxLevel);
-                var seededResets = profile.GetSeededResets(maxSeededResets);
+                var seededResets = profile.GetSeededResets(resetLimit, resetsEnabled);
                 var wantSupport = BotBuild.IsElf(characterClass) && buffersAssigned < bufferQuota;
                 var name = await this.GenerateBuildNameAsync(context, reservedNames, characterClass, wantSupport, cancellationToken).ConfigureAwait(false);
                 if (BotBuild.IsSupportElf(characterClass, name))

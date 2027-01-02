@@ -184,6 +184,15 @@ internal abstract class BotStartupProfile
     }
 
     /// <summary>
+    /// Picks a seeded reset count honoring whether resets are enabled and whether a positive limit is set.
+    /// </summary>
+    /// <param name="maxSeasonResets">The season's positive reset limit, or <c>null</c> when unlimited.</param>
+    /// <param name="resetsEnabled">Whether the reset feature is enabled on this season.</param>
+    /// <returns>The seeded reset count.</returns>
+    public virtual int GetSeededResets(int? maxSeasonResets, bool resetsEnabled)
+        => resetsEnabled && maxSeasonResets is > 0 limit ? this.GetSeededResets(limit) : 0;
+
+    /// <summary>
     /// Decorates a base startup profile with explicit level and/or reset ranges from <see cref="BotConfiguration"/>.
     /// Fields left <c>null</c> fall back to the wrapped profile's behavior.
     /// </summary>
@@ -236,10 +245,14 @@ internal abstract class BotStartupProfile
 
         /// <inheritdoc />
         public override int GetSeededResets(int maxSeededResets)
+            => this.GetSeededResets(maxSeededResets > 0 ? maxSeededResets : null, resetsEnabled: maxSeededResets > 0);
+
+        /// <inheritdoc />
+        public override int GetSeededResets(int? maxSeasonResets, bool resetsEnabled)
         {
-            if (this._configuration.GetEffectiveResetRange(maxSeededResets) is not { } range)
+            if (this._configuration.GetEffectiveResetRange(maxSeasonResets, resetsEnabled) is not { } range)
             {
-                return this._inner.GetSeededResets(maxSeededResets);
+                return base.GetSeededResets(maxSeasonResets, resetsEnabled);
             }
 
             return range.Min >= range.Max ? range.Min : Rand.NextInt(range.Min, range.Max + 1);

@@ -419,21 +419,51 @@ public class BotConfiguration
     /// <returns>The clamped <c>(Min, Max)</c> reset range, or <c>null</c> if no custom range is configured.</returns>
     /// <remarks>Deliberately a method: a get-only property would end up in the serialized plugin configuration JSON.</remarks>
     public (int Min, int Max)? GetEffectiveResetRange(int maxSeasonResets)
+        => this.GetEffectiveResetRange(maxSeasonResets > 0 ? maxSeasonResets : null, resetsEnabled: maxSeasonResets > 0);
+
+    /// <summary>
+    /// Computes the effective starting reset range for newly created bots.
+    /// When resets are disabled, returns <c>(0, 0)</c>. When resets are enabled without a limit
+    /// (<paramref name="maxSeasonResets"/> is <c>null</c> or non-positive), uses the host's configured
+    /// bounds directly (if only <see cref="MinResets"/> is set, uses that exact value).
+    /// Returns <c>null</c> when both <see cref="MinResets"/> and <see cref="MaxResets"/> are unset.
+    /// </summary>
+    /// <param name="maxSeasonResets">The season's positive reset limit, or <c>null</c> when unlimited.</param>
+    /// <param name="resetsEnabled">Whether the reset feature is enabled on this season.</param>
+    /// <returns>The resolved reset range, or <c>null</c> to use default profile behavior.</returns>
+    public (int Min, int Max)? GetEffectiveResetRange(int? maxSeasonResets, bool resetsEnabled)
     {
         if (this.MinResets is null && this.MaxResets is null)
         {
             return null;
         }
 
-        var ceiling = Math.Max(0, maxSeasonResets);
-        var min = Math.Clamp(this.MinResets ?? 0, 0, ceiling);
-        var max = Math.Clamp(this.MaxResets ?? ceiling, 0, ceiling);
-        if (min > max)
+        if (!resetsEnabled)
         {
-            (min, max) = (max, min);
+            return (0, 0);
         }
 
-        return (min, max);
+        if (maxSeasonResets is > 0 limit)
+        {
+            var min = Math.Clamp(this.MinResets ?? 0, 0, limit);
+            var max = Math.Clamp(this.MaxResets ?? limit, 0, limit);
+            if (min > max)
+            {
+                (min, max) = (max, min);
+            }
+
+            return (min, max);
+        }
+
+        // Resets enabled without a limit: honor the host's own numbers.
+        var minUnbounded = Math.Max(0, this.MinResets ?? 0);
+        var maxUnbounded = this.MaxResets is { } rawMax ? Math.Max(0, rawMax) : minUnbounded;
+        if (minUnbounded > maxUnbounded)
+        {
+            (minUnbounded, maxUnbounded) = (maxUnbounded, minUnbounded);
+        }
+
+        return (minUnbounded, maxUnbounded);
     }
 
     /// <summary>

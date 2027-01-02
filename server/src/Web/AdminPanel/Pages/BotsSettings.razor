@@ -253,9 +253,9 @@ else
                         <input id="bots-max-resets" type="number" min="0" max="@(this._maxResets > 0 ? this._maxResets : 100000)" class="form-control form-control-sm" placeholder="@L("Default", "Mặc định")" @bind="cfg.MaxResets" />
                     </div>
                 </div>
-                @if (this._maxResets == 0)
+                @if (!this._resetsEnabled)
                 {
-                    <div class="form-text text-muted mt-1">@L("Resets are currently disabled or have no reset limit on this season, so newly created bots start with 0 resets.", "Reset hiện đang tắt hoặc không giới hạn ở season này, nên bot mới tạo sẽ bắt đầu với 0 reset.")</div>
+                    <div class="form-text text-muted mt-1">@L("Resets are currently disabled on this season, so newly created bots start with 0 resets.", "Reset hiện đang tắt ở season này, nên bot mới tạo sẽ bắt đầu với 0 reset.")</div>
                 }
             </div>
 
@@ -364,6 +364,7 @@ else
                         <input class="form-check-input" type="checkbox" id="bots-show-on-rankings" @bind="cfg.ShowBotsOnRankings" />
                         <label class="form-check-label" for="bots-show-on-rankings">@L("Show bots on the rankings", "Hiện bot trên bảng xếp hạng")</label>
                         <div class="form-text">@L("Shows bot characters on the level, reset, class, and online rankings (website, in-game /rank, and Discord) with no bot label. Bots stay out of weekly reward rankings, Top Races, Hall of Fame, guild, gens, duel, PK, and mini-game boards. Takes effect immediately on Save.", "Hiện nhân vật bot trên bảng xếp hạng cấp, reset, hệ phái và online (website, /rank trong game và Discord), không kèm nhãn bot. Bot vẫn bị loại khỏi xếp hạng tuần có thưởng, Đua Top, Bảng Vàng, bang hội, gia tộc, thách đấu, PK và sự kiện mini game. Có hiệu lực ngay sau khi Lưu.")</div>
+                        <div class="form-text text-warning-emphasis">@L("Tip: turn on \"Count bots as players\" together with this switch so online counts match the ranking list.", "Mẹo: hãy bật cùng công tắc \"Tính bot là người chơi\" để số người online khớp với danh sách xếp hạng.")</div>
                     </div>
                     <hr class="my-2" />
                     <div class="form-check">
