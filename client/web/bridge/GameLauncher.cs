@@ -539,9 +539,19 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     private static string SecondaryAdminUrl(LauncherOptions options, int offset)
         => SecondaryAdminUrl(options, offset, LoadLiveHostSettings(options));
 
+    /// <summary>
+    /// Resolves this start's effective admin port: <paramref name="live"/> holds the unshifted saved port
+    /// (so <see cref="DeveloperFolderPortPlanner.ApplyOffset"/> applies), whereas <paramref name="options"/>.<see cref="LauncherOptions.AdminUrl"/>
+    /// is already shifted by <see cref="LauncherOptions.FolderPortOffset"/> when loaded.
+    /// </summary>
+    internal static int ResolveAdminPort(HostSettings? live, LauncherOptions options)
+        => live is { AdminPort: > 0 }
+            ? DeveloperFolderPortPlanner.ApplyOffset(live.AdminPort, options.FolderPortOffset)
+            : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : DeveloperFolderPortPlanner.ApplyOffset(8095, options.FolderPortOffset));
+
     private static string SecondaryAdminUrl(LauncherOptions options, int offset, HostSettings? live)
     {
-        var adminPort = live?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
+        var adminPort = ResolveAdminPort(live, options);
         return new UriBuilder(options.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
     }
 
@@ -552,7 +562,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         StandaloneSeasonSixLogFileName,
         () => (LoadLiveHostSettings(options)?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode)
             && (LoadLiveHostSettings(options)?.SeasonSixEnabled ?? options.SeasonSixEnabled),
-        () => LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort,
+        () => ResolveConnectServerPort(LoadLiveHostSettings(options), options),
         () => SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true)));
 
     // The programs next to Season 6.3's: Season 9, the Arena, and Classic 0.97d.

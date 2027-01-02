@@ -79,4 +79,20 @@ public sealed class SecondCopyPortOffsetTests
             Assert.That(shared.ConnectServerPort, Is.EqualTo(46406));
         });
     }
+
+    [Test]
+    public void ResolveAdminPort_ShiftsLiveOnly_AndDoesNotDoubleShiftAlreadyShiftedOptions()
+    {
+        var live = new HostSettings { AdminPort = 8095 };
+        var shiftedOptions = new LauncherOptions { AdminUrl = "http://127.0.0.1:10095", FolderPortOffset = 2000 };
+        var defaultOptions = new LauncherOptions { AdminUrl = "http://127.0.0.1:8095", FolderPortOffset = 0 };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GameLauncher.ResolveAdminPort(live, shiftedOptions), Is.EqualTo(10095));
+            Assert.That(GameLauncher.ResolveAdminPort(live: null, shiftedOptions), Is.EqualTo(10095));
+            Assert.That(GameLauncher.ResolveAdminPort(live, defaultOptions), Is.EqualTo(8095));
+            Assert.That(GameLauncher.ResolveAdminPort(live: null, defaultOptions), Is.EqualTo(8095));
+        });
+    }
 }

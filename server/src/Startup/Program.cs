@@ -1662,10 +1662,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 ? envPassword
                 : settings.DatabasePassword;
 
+            var portOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+            if (portOffset == 0 && settings.PortOffset > 0)
+            {
+                portOffset = settings.PortOffset;
+            }
+
             var builder = new Npgsql.NpgsqlConnectionStringBuilder
             {
                 Host = HNMO.Persistence.EntityFramework.DatabaseConnectionStringHelper.DialedHost(effectiveHost),
-                Port = settings.DatabasePort,
+                Port = DeveloperFolderPortPlanner.ApplyOffset(settings.DatabasePort, portOffset),
                 Database = settings.DatabaseName,
                 Username = effectiveUser,
                 Password = effectivePassword,
