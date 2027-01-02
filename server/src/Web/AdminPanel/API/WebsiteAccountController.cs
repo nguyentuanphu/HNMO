@@ -14,11 +14,13 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GiftBox;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.JewelBank;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -129,6 +131,12 @@ public sealed class WebsiteAccountController(
         var cashShopEnabled = (cashShopExists ? cashShopStoredActive : cashShopInConfig?.IsActive ?? false)
             && (HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop")
                 || (CashShopFeaturePlugIn.IsClosing && (wCoinC > 0 || wCoinP > 0 || goblinPoints > 0)));
+        var escrowConfig = await PlugInSettings.ReadActiveOrClosingAsync<EscrowConfiguration>(persistence, typeof(EscrowContractsPlugIn), null, cancellationToken).ConfigureAwait(false);
+        var escrowShown = (escrowConfig is { Enabled: true } && !EscrowContractsPlugIn.IsClosing)
+            || (EscrowContractsPlugIn.IsClosing && await this.HasEscrowAsync(account.LoginName, cancellationToken).ConfigureAwait(false));
+        var giftCodesEnabled = await PlugInSettings.ReadActiveAsync<GiftCodesConfiguration>(persistence, typeof(GiftCodesPlugIn), cancellationToken).ConfigureAwait(false) is not null;
+        var resetsEnabled = await PlugInSettings.ReadActiveAsync<ResetOptionsConfiguration>(persistence, typeof(ResetOptionsPlugIn), cancellationToken).ConfigureAwait(false) is not null;
+        var accountSafetyEnabled = await PlugInSettings.ReadActiveAsync<AccountSafetyConfiguration>(persistence, typeof(AccountSafetyPlugIn), cancellationToken).ConfigureAwait(false) is not null;
         var (marketHistory, jewelBankHistory, giftCodeHistory, bankRequests) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
@@ -139,7 +147,10 @@ public sealed class WebsiteAccountController(
             vipEnabled = vipConfig is { Enabled: true },
             cashShopEnabled,
             topUpShown = !HubFeatureGate.Default.IsFeatureClosing("payments-vip:bank-topups"),
-            escrowShown = !EscrowContractsPlugIn.IsClosing || await this.HasEscrowAsync(account.LoginName, cancellationToken).ConfigureAwait(false),
+            escrowShown,
+            giftCodesEnabled,
+            resetsEnabled,
+            accountSafetyEnabled,
             vipNameEn = vipTier?.NameEn ?? string.Empty,
             vipNameVi = vipTier?.NameVi ?? string.Empty,
             storedItems = realmAccount is null ? EmptyStoredItems() : StoredItemRows(realmAccount),
