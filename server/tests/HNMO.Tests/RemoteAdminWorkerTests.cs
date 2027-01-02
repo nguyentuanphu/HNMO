@@ -393,6 +393,65 @@ public class RemoteAdminWorkerTests
         }
     }
 
+    /// <summary>
+    /// Refused polls log a warning when the HTTP status changes, once per hour while unchanged, and again after recovery.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PollErrorWarningIsLoggedOnStatusChangeOncePerHourAndAfterRecoveryAsync()
+    {
+        var clock = new StubTimeProvider(new DateTimeOffset(2027, 1, 2, 10, 0, 0, TimeSpan.Zero));
+        var warnings = new List<string>();
+        var logger = new RecordingLogger(warnings);
+        var servers = new Mock<IServerProvider>();
+        servers.Setup(s => s.Servers).Returns([this._gameServer.Object]);
+        var worker = new RemoteAdminWorker(
+            servers.Object,
+            this._restart.Object,
+            logger,
+            clock,
+            () => true,
+            (step, _) => Task.FromResult(step == "poll"
+                ? (this._pollStatus, JsonSerializer.SerializeToNode(new RemoteAdminPollResponse { Commands = [] }))
+                : (200, (JsonNode?)null)),
+            () => this._machine,
+            [this._publicKeyPem],
+            this._audit?.Object);
+
+        this._pollStatus = 503;
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(warnings.Count, Is.EqualTo(1));
+        Assert.That(warnings[0], Does.Contain("503"));
+
+        // Same status within 1 hour: suppressed.
+        clock.UtcNow = clock.UtcNow.AddMinutes(30);
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(warnings.Count, Is.EqualTo(1));
+
+        // Status change: logged immediately.
+        this._pollStatus = 401;
+        clock.UtcNow = clock.UtcNow.AddMinutes(5);
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(warnings.Count, Is.EqualTo(2));
+        Assert.That(warnings[1], Does.Contain("401"));
+
+        // Same status after 1 hour: logged again.
+        clock.UtcNow = clock.UtcNow.AddMinutes(61);
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(warnings.Count, Is.EqualTo(3));
+        Assert.That(warnings[2], Does.Contain("401"));
+
+        // Recovery to 200 resets throttle, so the next 401 logs immediately.
+        this._pollStatus = 200;
+        clock.UtcNow = clock.UtcNow.AddMinutes(1);
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
+        this._pollStatus = 401;
+        clock.UtcNow = clock.UtcNow.AddMinutes(1);
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(warnings.Count, Is.EqualTo(4));
+        Assert.That(warnings[3], Does.Contain("401"));
+    }
+
     private RemoteAdminWorker CreateWorker(params RemoteAdminSignedEnvelope[] commands)
     {
         this._answer = JsonSerializer.SerializeToNode(new RemoteAdminPollResponse { Commands = [.. commands] });
@@ -444,6 +503,29 @@ public class RemoteAdminWorkerTests
 
     private sealed class StubTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => utcNow;
+        public DateTimeOffset UtcNow { get; set; } = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => this.UtcNow;
+    }
+
+    private sealed class RecordingLogger(List<string> warnings) : Microsoft.Extensions.Logging.ILogger<RemoteAdminWorker>
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel == Microsoft.Extensions.Logging.LogLevel.Warning;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning)
+            {
+                warnings.Add(formatter(state, exception));
+            }
+        }
     }
 }
