@@ -205,6 +205,8 @@ export class PublicItemTrailController {
 
     this.section.hidden = false;
     this.headingEl.textContent = view.title;
+    const highlightsTab = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('#tracker-highlights-tab') : null;
+    if (highlightsTab) highlightsTab.textContent = view.title;
     this.itemInput.placeholder = isVi ? 'Tìm tên vật phẩm...' : 'Search item name...';
     this.charInput.disabled = view.characterFilterDisabled;
     this.charInput.placeholder = view.characterFilterDisabled
