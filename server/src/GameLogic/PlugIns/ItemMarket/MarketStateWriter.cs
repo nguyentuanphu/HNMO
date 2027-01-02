@@ -155,7 +155,7 @@ public static class MarketStateWriter
         var payload = new
         {
             v = 1,
-            enabled = engine.Enabled && !isClosing,
+            enabled = engine.Enabled,
             isClosing,
             accessPaid = string.IsNullOrWhiteSpace(loginName) ? (bool?)null : engine.HasAccess(loginName),
             buyerAccessPaid = string.IsNullOrWhiteSpace(loginName) ? (bool?)null : engine.HasBuyerAccess(loginName),

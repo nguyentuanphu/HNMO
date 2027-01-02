@@ -30,7 +30,9 @@ public sealed class ClassicOptInMigrationService(
     ILogger<ClassicOptInMigrationService> logger,
     IPersistenceContextProvider? persistence = null) : IHostedService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private static readonly JsonSerializerOptions WriteJsonOptions = new();
+
+    private static readonly JsonSerializerOptions ParseJsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
@@ -59,8 +61,15 @@ public sealed class ClassicOptInMigrationService(
 
             if (changed)
             {
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                logger.LogInformation("Applied one-time Classic 0.97d opt-in migration for active Market/Escrow/VIP functions.");
+                var saved = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                if (saved)
+                {
+                    logger.LogInformation("Applied one-time Classic 0.97d opt-in migration for active Market/Escrow/VIP functions.");
+                }
+                else
+                {
+                    logger.LogWarning("Classic 0.97d opt-in migration did not persist changes (SaveChangesAsync returned false); will retry next start.");
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -84,7 +93,7 @@ public sealed class ClassicOptInMigrationService(
         where T : class =>
         string.IsNullOrWhiteSpace(stored)
             ? null
-            : JsonSerializer.Deserialize<T>(WithoutReferences(JsonNode.Parse(stored)), JsonOptions);
+            : JsonSerializer.Deserialize<T>(WithoutReferences(JsonNode.Parse(stored)), ParseJsonOptions);
 
     private bool MigrateMarket(PlugInConfiguration? row)
     {
@@ -176,14 +185,15 @@ public sealed class ClassicOptInMigrationService(
 
         var nowUtc = DateTime.UtcNow;
         var hasActive = VipStateStore.OpenHost().KnownAccountIds(nowUtc).Count > 0
-            || await this.HasActiveIsVipGrantAsync(nowUtc, cancellationToken).ConfigureAwait(false);
+            || await this.HasActiveIsVipAsync(nowUtc, cancellationToken).ConfigureAwait(false);
 
         if (!ClassicOptInMigration.ApplyOnce(cfg, isClassic: true, hasActive))
         {
             return false;
         }
 
-        var updatedJson = JsonSerializer.Serialize(cfg, JsonOptions);
+        // Write with default options (numeric enums) to match PlugInConfiguration.SetConfiguration / SharedSettingsFollower.
+        var updatedJson = JsonSerializer.Serialize(cfg, WriteJsonOptions);
         if (sharedStore is not null && sharedRecord is not null)
         {
             await sharedStore.UpsertAsync(sharedRecord with { CustomConfiguration = updatedJson, UpdatedUtc = nowUtc }, cancellationToken).ConfigureAwait(false);
@@ -202,7 +212,7 @@ public sealed class ClassicOptInMigrationService(
         return false;
     }
 
-    private async Task<bool> HasActiveIsVipGrantAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    private async Task<bool> HasActiveIsVipAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
         if (persistence is null)
         {
@@ -211,7 +221,14 @@ public sealed class ClassicOptInMigrationService(
 
         using var grantContext = persistence.CreateNewTypedContext(typeof(AccountAttributeGrant), false);
         var grants = await grantContext.GetAsync<AccountAttributeGrant>(cancellationToken).ConfigureAwait(false);
-        return grants.Any(g => g.Attribute?.Id == Stats.IsVip.Id && g.Value > 0 && g.IsValidAt(nowUtc));
+        if (grants.Any(g => g.Attribute?.Id == Stats.IsVip.Id && g.Value > 0 && g.IsValidAt(nowUtc)))
+        {
+            return true;
+        }
+
+        using var accountContext = persistence.CreateNewTypedContext(typeof(Account), false);
+        var accounts = await accountContext.GetAsync<Account>(cancellationToken).ConfigureAwait(false);
+        return accounts.Any(a => a.Attributes.Any(attr => attr.Definition?.Id == Stats.IsVip.Id && attr.Value > 0));
     }
 
     private static JsonNode? WithoutReferences(JsonNode? node)
