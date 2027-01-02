@@ -110,6 +110,8 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var nextStopAt = req.AutoResetStopAt.HasValue ? Math.Max(0, req.AutoResetStopAt.Value) : existing.AutoResetStopAt;
+        var nextRetreatHp = req.RetreatBelowHpPercent.HasValue ? Math.Clamp(req.RetreatBelowHpPercent.Value, 0, 95) : existing.RetreatBelowHpPercent;
+        var nextAutoStopMinutes = req.AutoStopMinutes.HasValue ? Math.Clamp(req.AutoStopMinutes.Value, 0, 1440) : existing.AutoStopMinutes;
         var prefs = existing with
         {
             AutoStatEnabled = requestedAutoStat && savedSplit is not null,
@@ -120,6 +122,12 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             AutoResetEnabled = req.AutoReset ?? existing.AutoResetEnabled,
             AutoResetStopAt = nextStopAt,
             AfkSummaryEnabled = req.AfkSummary ?? existing.AfkSummaryEnabled,
+            RetreatBelowHpPercent = nextRetreatHp,
+            ReturnAfterDeath = req.ReturnAfterDeath ?? existing.ReturnAfterDeath,
+            TownTripForPotionsAndRepair = req.TownTripForPotionsAndRepair ?? existing.TownTripForPotionsAndRepair,
+            AutoStopMinutes = nextAutoStopMinutes,
+            JewelsToVault = req.JewelsToVault ?? existing.JewelsToVault,
+            UseSdPotion = req.UseSdPotion ?? existing.UseSdPotion,
         };
         if (!HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs))
         {
@@ -192,6 +200,12 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
                 AutoReset = prefs.AutoResetEnabled,
                 AutoResetStopAt = prefs.AutoResetStopAt,
                 AfkSummary = prefs.AfkSummaryEnabled,
+                RetreatBelowHpPercent = prefs.RetreatBelowHpPercent,
+                ReturnAfterDeath = prefs.ReturnAfterDeath,
+                TownTripForPotionsAndRepair = prefs.TownTripForPotionsAndRepair,
+                AutoStopMinutes = prefs.AutoStopMinutes,
+                JewelsToVault = prefs.JewelsToVault,
+                UseSdPotion = prefs.UseSdPotion,
                 AllowAutoStat = allowAutoStat,
                 AllowAntiPkRetreat = allowAntiPkRetreat,
                 AllowAutoMapProgression = allowAutoMapProgression,
@@ -271,6 +285,24 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         [JsonPropertyName("afkSummary")]
         public bool AfkSummary { get; set; }
 
+        [JsonPropertyName("retreatBelowHpPercent")]
+        public int RetreatBelowHpPercent { get; set; }
+
+        [JsonPropertyName("returnAfterDeath")]
+        public bool ReturnAfterDeath { get; set; }
+
+        [JsonPropertyName("townTripForPotionsAndRepair")]
+        public bool? TownTripForPotionsAndRepair { get; set; }
+
+        [JsonPropertyName("autoStopMinutes")]
+        public int AutoStopMinutes { get; set; }
+
+        [JsonPropertyName("jewelsToVault")]
+        public bool JewelsToVault { get; set; }
+
+        [JsonPropertyName("useSdPotion")]
+        public bool UseSdPotion { get; set; }
+
         [JsonPropertyName("allowAutoStat")]
         public bool AllowAutoStat { get; set; }
 
@@ -327,6 +359,24 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         [JsonPropertyName("afkSummary")]
         public bool? AfkSummary { get; set; }
+
+        [JsonPropertyName("retreatBelowHpPercent")]
+        public int? RetreatBelowHpPercent { get; set; }
+
+        [JsonPropertyName("returnAfterDeath")]
+        public bool? ReturnAfterDeath { get; set; }
+
+        [JsonPropertyName("townTripForPotionsAndRepair")]
+        public bool? TownTripForPotionsAndRepair { get; set; }
+
+        [JsonPropertyName("autoStopMinutes")]
+        public int? AutoStopMinutes { get; set; }
+
+        [JsonPropertyName("jewelsToVault")]
+        public bool? JewelsToVault { get; set; }
+
+        [JsonPropertyName("useSdPotion")]
+        public bool? UseSdPotion { get; set; }
 
         [JsonPropertyName("queryOnly")]
         public bool QueryOnly { get; set; }

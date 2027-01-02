@@ -1159,7 +1159,7 @@ export class AutoPlayHnmoTabs {
           ${cfg.extraItems.map((name, i) => `<div class="hnmo-extra-chip"><span>${escapeHtml(name)}</span><button type="button" data-cfg-del-item="${i}"${pExtra.disabled ? ' disabled' : ''}>×</button></div>`).join('')}
         </div>
       ` : ''}
-      ${uapSwitchRow('autoDepositJewels', tx('Auto-deposit Jewels (Shift+B)', 'Tự gửi Ngọc (Shift+B)') + jwl.tag, d.autoDepositJewels, jwl.disabled)}
+      ${uapSwitchRow('autoDepositJewels', tx('Auto-deposit Jewels (Shift+B; /offlevel: safe zone only)', 'Tự gửi Ngọc (Shift+B; /offlevel: chỉ ở khu an toàn)') + jwl.tag, d.autoDepositJewels, jwl.disabled)}
       ${uapSwitchRow('prioritizeRareDrops', tx('Prioritize Rare Drops', 'Ưu tiên nhặt đồ hiếm') + targ.tag, d.prioritizeRareDrops, targ.disabled)}
       ${extrasSwitchRow('returnWhenBagFull', tx('Back to town when bag is full', 'Về thành khi túi đồ đầy') + town.tag, d.returnWhenBagFull, town.disabled)}
       ${extrasSwitchRow('sellJunk', tx('Sell junk in town', 'Bán đồ rác ở thành') + town.tag, d.sellJunk, town.disabled)}
