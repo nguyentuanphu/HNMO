@@ -323,8 +323,8 @@ public sealed class MobileAfkCompanionTests
         var refused = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(headerOnly, service, "s6", "HeroOne");
         Assert.That((refused as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
 
-        // With API key but missing login header: refused (401).
-        var apiKeyPrincipal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("hnmo:api-client-id", "website")], "HNMO.ApiKey"));
+        // With API key (Operator role) but missing login header: refused (401).
+        var apiKeyPrincipal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("hnmo:api-client-id", "website"), new Claim(ClaimTypes.Role, "Operator")], "HNMO.ApiKey"));
         var keyNoLogin = new DefaultHttpContext { User = apiKeyPrincipal };
         var refusedMissingLogin = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(keyNoLogin, service, "s6", "HeroOne");
         Assert.That((refusedMissingLogin as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
@@ -335,5 +335,61 @@ public sealed class MobileAfkCompanionTests
         keyAndLogin.Request.Headers["X-HNMO-Player-Character"] = "HeroOne";
         var allowed = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(keyAndLogin, service, "s6", "HeroOne");
         Assert.That((allowed as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+    }
+
+    /// <summary>Proves that AllowAnonymous AFK endpoints authenticate the HNMO.ApiKey scheme when the bridge forwards X-Api-Key.</summary>
+    [Test]
+    public async Task Mafk_StatusAuthenticatesApiKeySchemeOnAllowAnonymousEndpointAsync()
+    {
+        var provider = new StubAfkCompanionProvider
+        {
+            Snapshot = new AfkCharacterSnapshot { AccountKey = "acc1", CharacterName = "HeroOne" },
+        };
+        var service = new MobileAfkCompanionService(provider, () => true);
+
+        var apiKeyPrincipal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("hnmo:api-client-id", "website"), new Claim(ClaimTypes.Role, "Operator")], "HNMO.ApiKey"));
+        var viewerKeyPrincipal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("hnmo:api-client-id", "viewer"), new Claim(ClaimTypes.Role, "Viewer")], "HNMO.ApiKey"));
+        var authMock = new Moq.Mock<Microsoft.AspNetCore.Authentication.IAuthenticationService>();
+        authMock.Setup(a => a.AuthenticateAsync(Moq.It.IsAny<HttpContext>(), "HNMO.ApiKey"))
+            .Returns((HttpContext ctx, string scheme) => Task.FromResult(
+                ctx.Request.Headers["X-Api-Key"] == "valid-bridge-key"
+                    ? Microsoft.AspNetCore.Authentication.AuthenticateResult.Success(new Microsoft.AspNetCore.Authentication.AuthenticationTicket(apiKeyPrincipal, scheme))
+                    : ctx.Request.Headers["X-Api-Key"] == "viewer-only-key"
+                        ? Microsoft.AspNetCore.Authentication.AuthenticateResult.Success(new Microsoft.AspNetCore.Authentication.AuthenticationTicket(viewerKeyPrincipal, scheme))
+                        : Microsoft.AspNetCore.Authentication.AuthenticateResult.Fail("invalid key")));
+
+        var sp = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(sp, authMock.Object);
+        var providerServices = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(sp);
+
+        // Signed-out (anonymous, no API key): 401.
+        var signedOut = new DefaultHttpContext { RequestServices = providerServices };
+        var resSignedOut = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(signedOut, service, "s6", "HeroOne");
+        Assert.That((resSignedOut as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+
+        // Forged login header with invalid API key: 401.
+        var badKey = new DefaultHttpContext { RequestServices = providerServices };
+        badKey.Request.Headers["X-Api-Key"] = "wrong-key";
+        badKey.Request.Headers["X-HNMO-Player-Login"] = "acc1";
+        badKey.Request.Headers["X-HNMO-Player-Character"] = "HeroOne";
+        var resBadKey = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(badKey, service, "s6", "HeroOne");
+        Assert.That((resBadKey as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+
+        // Weaker API key (Viewer role only) + login header: refused (401).
+        var viewerKeyCtx = new DefaultHttpContext { RequestServices = providerServices };
+        viewerKeyCtx.Request.Headers["X-Api-Key"] = "viewer-only-key";
+        viewerKeyCtx.Request.Headers["X-HNMO-Player-Login"] = "acc1";
+        viewerKeyCtx.Request.Headers["X-HNMO-Player-Character"] = "HeroOne";
+        var resViewer = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(viewerKeyCtx, service, "s6", "HeroOne");
+        Assert.That((resViewer as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+
+        // Anonymous default User + valid X-Api-Key + X-HNMO-Player-Login (exact bridge request): 200.
+        var bridgeCtx = new DefaultHttpContext { RequestServices = providerServices };
+        bridgeCtx.Request.Headers["X-Api-Key"] = "valid-bridge-key";
+        bridgeCtx.Request.Headers["X-HNMO-Player-Login"] = "acc1";
+        bridgeCtx.Request.Headers["X-HNMO-Player-Character"] = "HeroOne";
+        var resOk = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(bridgeCtx, service, "s6", "HeroOne");
+        Assert.That((resOk as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+        authMock.Verify(a => a.AuthenticateAsync(bridgeCtx, "HNMO.ApiKey"), Moq.Times.Once);
     }
 }

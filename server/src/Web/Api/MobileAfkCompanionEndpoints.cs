@@ -17,6 +17,7 @@ using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.Interfaces;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -97,7 +98,8 @@ public static class MobileAfkCompanionEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        var (ok, accountKey, claimCharacter) = await TryAuthenticatePlayerAsync(httpContext).ConfigureAwait(false);
+        if (!ok)
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -132,7 +134,8 @@ public static class MobileAfkCompanionEndpoints
             return Results.Json(new AfkCompanionErrorDto { Error = "csrf_rejected" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
-        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        var (ok, accountKey, claimCharacter) = await TryAuthenticatePlayerAsync(httpContext).ConfigureAwait(false);
+        if (!ok)
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -162,7 +165,8 @@ public static class MobileAfkCompanionEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        var (ok, accountKey, claimCharacter) = await TryAuthenticatePlayerAsync(httpContext).ConfigureAwait(false);
+        if (!ok)
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -186,7 +190,8 @@ public static class MobileAfkCompanionEndpoints
             return Results.Json(new AfkCompanionErrorDto { Error = "csrf_rejected" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
-        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        var (ok, accountKey, claimCharacter) = await TryAuthenticatePlayerAsync(httpContext).ConfigureAwait(false);
+        if (!ok)
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -212,7 +217,8 @@ public static class MobileAfkCompanionEndpoints
             return Results.Json(new AfkCompanionErrorDto { Error = "csrf_rejected" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
-        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        var (ok, accountKey, claimCharacter) = await TryAuthenticatePlayerAsync(httpContext).ConfigureAwait(false);
+        if (!ok)
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -264,15 +270,28 @@ public static class MobileAfkCompanionEndpoints
             && string.Equals(uri.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool TryGetAuthenticatedPlayer(HttpContext httpContext, out string accountKey, out string? characterName)
+    private static async ValueTask<(bool Ok, string AccountKey, string? CharacterName)> TryAuthenticatePlayerAsync(HttpContext httpContext)
     {
-        accountKey = string.Empty;
-        characterName = null;
-
         var user = httpContext.User;
+        if (user?.Identity?.IsAuthenticated != true
+            && (httpContext.Request.Headers.ContainsKey("X-Api-Key") || httpContext.Request.Headers.ContainsKey("Authorization")))
+        {
+            // Minimal API endpoints mapped with AllowAnonymous() only run the default cookie scheme;
+            // explicitly authenticate the bridge's HNMO.ApiKey scheme when an API key header is present.
+            var authService = httpContext.RequestServices?.GetService<IAuthenticationService>();
+            if (authService is not null)
+            {
+                var apiKeyResult = await authService.AuthenticateAsync(httpContext, "HNMO.ApiKey").ConfigureAwait(false);
+                if (apiKeyResult.Succeeded && apiKeyResult.Principal?.Identity?.IsAuthenticated == true)
+                {
+                    user = apiKeyResult.Principal;
+                }
+            }
+        }
+
         if (user?.Identity?.IsAuthenticated != true)
         {
-            return false;
+            return (false, string.Empty, null);
         }
 
         // Requests forwarded from the website bridge authenticate via X-Api-Key ("HNMO.ApiKey")
@@ -282,27 +301,33 @@ public static class MobileAfkCompanionEndpoints
             || string.Equals(user.Identity.AuthenticationType, "HNMO.ApiKey", StringComparison.OrdinalIgnoreCase);
         if (isApiKeyClient)
         {
+            if (!user.IsInRole("Operator") && !user.IsInRole("Administrator"))
+            {
+                return (false, string.Empty, null);
+            }
+
             var bridgeLogin = httpContext.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault()?.Trim();
             if (string.IsNullOrWhiteSpace(bridgeLogin))
             {
-                return false;
+                return (false, string.Empty, null);
             }
 
-            accountKey = bridgeLogin;
-            characterName = httpContext.Request.Headers["X-HNMO-Player-Character"].FirstOrDefault()?.Trim();
-            return true;
+            var characterName = httpContext.Request.Headers["X-HNMO-Player-Character"].FirstOrDefault()?.Trim();
+            return (true, bridgeLogin, characterName);
         }
 
-        accountKey = user.FindFirstValue("account")
+        var accountKey = user.FindFirstValue("account")
             ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? user.FindFirstValue(ClaimTypes.Name)
             ?? user.Identity.Name
             ?? string.Empty;
 
-        characterName = user.FindFirstValue("character")
+        var claimChar = user.FindFirstValue("character")
             ?? user.FindFirstValue("characterName");
 
-        return !string.IsNullOrWhiteSpace(accountKey);
+        return !string.IsNullOrWhiteSpace(accountKey)
+            ? (true, accountKey, claimChar)
+            : (false, string.Empty, null);
     }
 }
 
